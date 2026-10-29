@@ -17,11 +17,10 @@ NETWORK_ERROR_MARKERS = ("urlopen error", "HTTP Error", "Connection", "Name or s
 
 
 class ProcessingError(Exception):
-    """Ошибка, текст которой безопасно показать пользователю (попадает в projects.error_message)."""
+    pass
 
 
 def separate(input_path: Path, out_dir: Path, model: str) -> dict[str, Path]:
-    """Разделяет трек. Возвращает {тип_дорожки: путь_к_mp3}."""
     if model not in STEMS_BY_MODEL:
         raise ProcessingError("Неизвестная модель разделения")
 

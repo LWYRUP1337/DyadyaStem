@@ -1,13 +1,10 @@
 import uuid
 
-from sqlalchemy import create_engine, delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import NullPool
 
-import config
+from db import engine
 from models import projects, tracks
-
-engine = create_engine(config.DATABASE_URL_SYNC, poolclass=NullPool)
 
 
 def get_project(project_id: uuid.UUID) -> dict | None:
@@ -21,9 +18,7 @@ def clear_tracks(project_id: uuid.UUID) -> None:
         session.execute(delete(tracks).where(tracks.c.project_id == project_id))
 
 
-
 def mark_ready(project_id: uuid.UUID, duration_sec: int, stem_keys: dict[str, str]) -> None:
-
     with Session(engine) as session, session.begin():
         session.execute(delete(tracks).where(tracks.c.project_id == project_id))
         session.execute(

@@ -22,5 +22,5 @@ tracks = Table(
     Column("project_id", Uuid),
     Column("stem_type", String),
     Column("file_key", String),
-    Column("created_at", DateTime),  # заполняется значением по умолчанию на стороне БД
+    Column("created_at", DateTime),
 )

@@ -28,7 +28,6 @@ def process_audio(project_id: str) -> None:
         log.error("process_audio: проект %s не найден", project_id)
         return
     if project["status"] != "processing":
-        # дубль задачи (например, повторная доставка) или проект уже обработан
         log.warning("process_audio: проект %s в статусе %s, пропускаю", project_id, project["status"])
         return
 
@@ -64,13 +63,11 @@ def _fetch_source(project: dict, work_dir: Path) -> Path:
         s3.download(project["source_file_key"], dest)
         return dest
     if project["source_url"]:
-        # TODO скачивание по ссылке с защитой от SSRF
         raise ProcessingError("Загрузка по ссылке пока не поддерживается")
     raise ProcessingError("У проекта нет исходного файла")
 
 
 def _check_mp3(path: Path) -> int:
-    """Проверяет, что это mp3 допустимой длины. Возвращает длительность в секундах."""
     try:
         length = MP3(str(path)).info.length
     except MutagenError:
@@ -90,7 +87,6 @@ def _upload_stems(project_id: str, stems: dict[str, Path]) -> dict[str, str]:
 
 
 def _fail(pid: uuid.UUID, project_id: str, message: str) -> None:
-    """Записывает ошибку. Сама никогда не бросает исключений: падать здесь уже некуда."""
     try:
         s3.delete_prefix(f"stems/{project_id}/")
     except Exception:

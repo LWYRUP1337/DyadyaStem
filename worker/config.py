@@ -1,17 +1,12 @@
 import os
 
 
-def _bool(name: str, default: str) -> bool:
-    return os.getenv(name, default).lower() in ("1", "true", "yes")
-
-
 DATABASE_URL_SYNC = os.environ["DATABASE_URL_SYNC"]
 
-MINIO_ENDPOINT = os.environ["MINIO_ENDPOINT"] # garage:3900
-MINIO_ACCESS_KEY = os.environ["MINIO_ACCESS_KEY"]
-MINIO_SECRET_KEY = os.environ["MINIO_SECRET_KEY"]
-MINIO_BUCKET = os.environ["MINIO_BUCKET"]
-MINIO_SECURE = _bool("MINIO_SECURE", "false")
+S3_ENDPOINT = os.environ["S3_ENDPOINT"]
+S3_ACCESS_KEY = os.environ["S3_ACCESS_KEY"]
+S3_SECRET_KEY = os.environ["S3_SECRET_KEY"]
+S3_BUCKET = os.environ["S3_BUCKET"]
 S3_REGION = os.getenv("S3_REGION", "garage")
 
 
