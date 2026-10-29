@@ -1,14 +1,15 @@
 # Сущности и контракты API — ДядяStem
 
-Единый источник для бэкенда, фронта и воркера!!! Имена полей совпадают со схемой БД один в один!!! У всех!!! Основано на макете
+Единый источник для бэкенда, фронта и воркера. Основан на макете. Имена полей в JSON совпадают с колонками БД один в один ([schema.dbml](schema.dbml)), у всех сервисов.
+
 ---
 
 ## Общие правила
 
 - Все эндпоинты, кроме `POST /auth/email/check`, `POST /auth/register`, `POST /auth/login`, требуют заголовок `Authorization: Bearer <token>`.
 - Чужой или несуществующий ресурс всегда отдаёт `404` (не `403`), чтобы не раскрывать чужие id.
-- Ошибки в формате FastAPI по умолчанию: `{ "detail": "..." }`. Ошибки валидации — `422`.
-- Именование: `snake_case` в JSON, время в секундах (float), id — UUID строкой.
+- Любая ошибка отдаётся в одном формате: `{ "detail": "..." }` (на бэкенде это `ApiExceptionHandler`). Ошибки валидации — `422`, `detail` — короткий машинный код (`too_many_processing`, `file_too_large`) или текст для поля.
+- Именование: `snake_case` в JSON, длительности и точки лупа в секундах (float), даты — ISO 8601 UTC с `Z`, id — UUID строкой.
 - Темп: `tempo_ratio` — доля от оригинала (`1.0` = 100%, `0.85` = 85%, `1.5` = 150%). Проценты в JSON не используются, кроме `speed_ramp_config` (см. ниже). В xlsx-экспорте темп выводится в процентах.
 - Порядок дорожек: бэкенд всегда отдаёт `tracks` в фиксированном порядке `vocals, drums, bass, other, guitar, piano` (отсутствующие пропускаются). Поля `order` нет.
 - Длины: `name` проекта 1–100 символов, `song_title` до 100, имя фрагмента 1–50.
@@ -38,16 +39,17 @@
 `step_percent` — прибавка за шаг в процентах от оригинала (`5` → `tempo_ratio += 0.05`). `max_percent` — потолок в процентах от оригинала (`150` → `tempo_ratio` не больше `1.5`). Границы: `repeats_to_speedup` 1–10, `step_percent` 2–25, `max_percent` 100–150. Валидируется на фронте и на бэке.
 
 ---
-внешний порт postgres 5433, внутренний 5432
 
 ## Сущности (БД)
+
+Схему создают миграции Flyway бэкенда (`backend/src/main/resources/db/migration`), полная схема — в [schema.dbml](schema.dbml). Перечисления хранятся как `varchar` с `CHECK`-ограничением, значения — строчными буквами, как в JSON. Воркер пишет в те же таблицы, но схему не меняет.
 
 ### User
 
 | Поле | Тип | Описание |
 | --- | --- | --- |
 | id | UUID | PK |
-| email | varchar, unique |  |
+| email | varchar, unique | хранится в нижнем регистре, без пробелов по краям |
 | password_hash | varchar |  |
 | created_at | timestamp |  |
 
@@ -57,8 +59,8 @@
 | --- | --- | --- |
 | id | UUID | PK |
 | user_id | UUID | FK → users, cascade, индекс |
-| name | varchar | название проекта |
-| **song_title** | varchar, nullable | **название песни; заполняется при импорте или вручную** |
+| name | varchar(100) | название проекта |
+| **song_title** | varchar(100), nullable | **название песни; заполняется при импорте или вручную** |
 | status | enum | `processing` \| `ready` \| `error` |
 | model | enum | `htdemucs` \| `htdemucs_6s` |
 | duration_sec | int, nullable | заполняется воркером после обработки |
@@ -81,6 +83,8 @@
 
 ### ProjectState (общий «черновик», 1:1 с Project)
 
+Строка создаётся бэкендом в той же транзакции, что и проект, со значениями по умолчанию.
+
 | Поле | Тип | Описание |
 | --- | --- | --- |
 | project_id | UUID | PK и FK → projects, cascade |
@@ -98,8 +102,8 @@
 | --- | --- | --- |
 | id | UUID | PK |
 | project_id | UUID | FK → projects, cascade, индекс |
-| name | varchar | до 50 символов |
-| loop_start, loop_end | float | секунды, `loop_end - loop_start >= 1` |
+| name | varchar(50) | 1–50 символов |
+| loop_start, loop_end | float | секунды, `loop_start >= 0`, `loop_end - loop_start >= 1` |
 | master_volume | float |  |
 | tempo_ratio | float | текущая (последняя) скорость фрагмента |
 | **best_tempo_ratio** | float | **максимум `tempo_ratio` за всё время («рекорд»)** |
@@ -160,17 +164,18 @@
 
 ### Проекты
 
-**`GET /projects`** — список для дашборда (все проекты юзера, поиск на клиенте)
+**`GET /projects`** — список для дашборда (все проекты юзера, свежие сверху, поиск на клиенте)
 
 ```json
 {
   "projects": [
-    { "id": "...", "name": "Название проекта", "status": "ready", "duration_sec": 193 }
+    { "id": "...", "name": "Название проекта", "status": "ready", "duration_sec": 193, "error_message": null, "created_at": "2026-10-10T18:30:00Z" },
+    { "id": "...", "name": "Другой проект", "status": "error", "duration_sec": null, "error_message": "Трек длиннее 10 минут", "created_at": "2026-10-09T12:00:00Z" }
   ]
 }
 ```
 
-Для `processing` и `error` `duration_sec` может быть `null`.
+Для `processing` и `error` `duration_sec` может быть `null`. `error_message` заполнен только у `error` — по нему карточка показывает причину сразу после загрузки страницы, без отдельного запроса статуса.
 
 **`POST /projects`** — `multipart/form-data`. Источник трека — **ровно одно из двух**: `file` или `source_url`.
 
@@ -190,11 +195,11 @@ source_url: "https://example.com/track.mp3"
 Проверки на API:
 
 - ни `file`, ни `source_url`, либо оба сразу → `422`;
-- `file`: не mp3 или повреждён → `400`; больше 25 МБ или длиннее 10 минут → `413`;
+- `file`: не mp3 или повреждён → `400`; больше 25 МБ или длиннее 10 минут → `413` (`"detail": "file_too_large"`);
 - `source_url`: только `http`/`https`, до 2048 символов, иначе `422`. Скачивание и остальные проверки делает воркер (ниже), поэтому ошибки по ссылке видны как `status = error`, а не как ответ на этот запрос;
 - у пользователя уже 10 проектов в статусе `processing` → `409` (`"detail": "too_many_processing"`).
 
-Бэкенд создаёт проект и ставит Celery-задачу **по имени**: `celery_app.send_task("process_audio", args=[project_id])`.
+Бэкенд в одной транзакции создаёт `Project` и `ProjectState`, кладёт файл в `sources/{project_id}.mp3` и после коммита ставит задачу `process_audio` (см. «Контракт бэкенд ↔ воркер»).
 
 **Скачивание по `source_url` (шаг воркера перед Demucs).** Правила обязательны:
 
@@ -244,7 +249,7 @@ source_url: "https://example.com/track.mp3"
 
 Ошибки: `409` — проект не в `error`, `404` — не найден. Воркер идемпотентен: перед повтором удаляет старые `tracks` и файлы стемов. Если проект создан из `source_url`, повтор скачивает файл заново.
 
-**`DELETE /projects/{id}`** — `204`. Удаляет проект, строки в БД (cascade) и файлы в MinIO.
+**`DELETE /projects/{id}`** — `204`. Удаляет проект, связанные строки в БД (cascade) и файлы в Garage: `sources/{id}.mp3` и всё под `stems/{id}/`. Проект в статусе `processing` тоже можно удалить: воркер, не найдя проект, просто завершит задачу.
 
 **Поиск проектов — только на клиенте.** Регистр не важен; запрос делится на слова; проект подходит, если каждое слово есть в названии как подстрока; пустой запрос показывает всё.
 
@@ -392,10 +397,40 @@ source_url: "https://example.com/track.mp3"
 **`PATCH /projects/{id}/fragments/{fragment_id}`** — переименование (инлайн в сайдбаре)
 
 ```json
+// Request
 { "name": "Новое имя" }
+// Response 200 — полный объект фрагмента
 ```
 
+Ошибка `422`: пустое имя или длиннее 50 символов.
+
 **`DELETE /projects/{id}/fragments/{fragment_id}`** — `204`. Если фрагмент был активным, `active_fragment_id` сбрасывается в `null` (set null в БД).
+
+---
+
+## Контракт бэкенд ↔ воркер
+
+Бэкенд на Java не использует библиотеку Celery: он сам кладёт в Redis сообщение в формате Celery protocol v2 (класс `CeleryTaskQueue`). Воркер принимает его как обычную задачу Celery.
+
+- Брокер: Redis из `REDIS_URL`, очередь (ключ списка) `celery`, команда `LPUSH`.
+- Имя задачи: `process_audio`, единственный аргумент — `project_id` строкой.
+- Тело сообщения: base64 от JSON `[[project_id], {}, {"callbacks": null, "errbacks": null, "chain": null, "chord": null}]`, `content-type: application/json`.
+- Задача ставится только после коммита транзакции, иначе воркер может не найти проект.
+- Если задача пришла повторно, а проект уже не в `processing`, воркер её пропускает.
+
+Пример сообщения в Redis:
+
+```json
+{
+  "body": "W1siODIwMzkwNzQtLi4uIl0se30seyJjYWxsYmFja3MiOm51bGwsLi4ufV0=",
+  "content-encoding": "utf-8",
+  "content-type": "application/json",
+  "headers": { "lang": "py", "task": "process_audio", "id": "<task-uuid>", "root_id": "<task-uuid>", "parent_id": null, "group": null, "retries": 0, "eta": null, "expires": null, "timelimit": [null, null], "argsrepr": "['<project_id>']", "kwargsrepr": "{}", "origin": "backend", "ignore_result": false },
+  "properties": { "correlation_id": "<task-uuid>", "reply_to": "", "delivery_mode": 2, "delivery_info": { "exchange": "", "routing_key": "celery" }, "priority": 0, "body_encoding": "base64", "delivery_tag": "<uuid>" }
+}
+```
+
+Что пишет воркер (и только это): `tracks` целиком для проекта, `projects.status` (`ready` / `error`), `duration_sec`, `error_message`, `source_file_key` (после скачивания по ссылке), `updated_at`.
 
 ---
 
@@ -403,10 +438,10 @@ source_url: "https://example.com/track.mp3"
 
 1. **Polling статуса** — 1–2 секунды, остановка на `ready` / `error`.
 2. **Лимиты файла** — 10 минут и 25 МБ, на фронте после выбора файла и на бэке (для ссылок — в воркере).
-3. **JWT** — один access-токен, срок \~7 дней, без refresh в MVP, на фронте в `localStorage`.
-4. **Celery** — бэкенд ставит задачу по имени через `send_task`, код воркера не импортирует.
-5. **Воркер пишет в Postgres напрямую** (синхронная сессия SQLAlchemy, минимальные модели `projects` и `tracks`).
-6. **Presigned URL и Docker.**Ссылки подписываются публичным адресом Garage (MINIO_PUBLIC_ENDPOINT или S3_PUBLIC_ENDPOINT), доступным из браузера. (Примечание: имя переменной в .env для совместимости можно оставить MINIO_PUBLIC_ENDPOINT, но по смыслу это адрес Garage).
+3. **JWT** — один access-токен HS256, срок 7 дней (`JWT_EXPIRE_DAYS`), без refresh в MVP, на фронте в `localStorage`.
+4. **Очередь** — Celery на Redis. Бэкенд ставит задачу по имени, формат сообщения описан выше; код воркера бэкенд не импортирует.
+5. **Схема БД** — только миграции Flyway в бэкенде, Hibernate в режиме `validate`. Воркер пишет в Postgres напрямую (синхронный SQLAlchemy, минимальные модели `projects` и `tracks`).
+6. **Хранилище** — Garage (S3-совместимое), бакет `dyadyastem`. Presigned URL (срок 1 час) подписываются публичным адресом `S3_PUBLIC_ENDPOINT`, доступным из браузера, а не внутренним `garage:3900`.
 7. **Импорт xlsx разбирается на клиенте**, создание проектов идёт через обычный `POST /projects`. Лимиты: 1 МБ, 10 строк, не более 10 проектов в `processing` у одного пользователя.
-8. **Экспорт xlsx генерируется на бэкенде** одним запросом (`GET /export`).
+8. **Экспорт xlsx генерируется на бэкенде** (Apache POI) одним запросом `GET /export`.
 9. **Скачивание по ссылке — только в воркере**, с защитой от SSRF (правила в `POST /projects`).

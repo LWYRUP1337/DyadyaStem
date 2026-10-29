@@ -1,0 +1,80 @@
+Project dyadyastem {
+  database_type: 'PostgreSQL'
+  Note: 'Источник правды — backend/src/main/resources/db/migration. Этот файл держится в синхроне с миграциями.'
+}
+
+Table users {
+  id uuid [pk]
+  email varchar(255) [not null, unique]
+  password_hash varchar(255) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table projects {
+  id uuid [pk]
+  user_id uuid [not null]
+  name varchar(100) [not null]
+  song_title varchar(100)
+  status varchar(16) [not null, note: 'processing | ready | error']
+  model varchar(16) [not null, note: 'htdemucs | htdemucs_6s']
+  duration_sec integer
+  source_url varchar(2048)
+  source_file_key varchar(255)
+  error_message text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, status)
+  }
+}
+
+Table tracks {
+  id uuid [pk]
+  project_id uuid [not null]
+  stem_type varchar(16) [not null, note: 'vocals | drums | bass | other | guitar | piano']
+  file_key varchar(255) [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (project_id, stem_type) [unique]
+  }
+}
+
+Table fragments {
+  id uuid [pk]
+  project_id uuid [not null]
+  name varchar(50) [not null]
+  loop_start "double precision" [not null]
+  loop_end "double precision" [not null, note: 'loop_end - loop_start >= 1']
+  master_volume "double precision" [not null, default: 1.0]
+  tempo_ratio "double precision" [not null, default: 1.0]
+  best_tempo_ratio "double precision" [not null, default: 1.0]
+  practice_count integer [not null, default: 1]
+  stem_volumes jsonb
+  speed_ramp_config jsonb
+  last_practiced_at timestamptz [not null, default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (project_id, last_practiced_at)
+  }
+}
+
+Table project_states {
+  project_id uuid [pk]
+  active_fragment_id uuid
+  master_volume "double precision" [not null, default: 1.0]
+  tempo_ratio "double precision" [not null, default: 1.0]
+  stem_volumes jsonb
+  loop_start "double precision"
+  loop_end "double precision"
+  speed_ramp_config jsonb
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Ref: projects.user_id > users.id [delete: cascade]
+Ref: tracks.project_id > projects.id [delete: cascade]
+Ref: fragments.project_id > projects.id [delete: cascade]
+Ref: project_states.project_id - projects.id [delete: cascade]
+Ref: project_states.active_fragment_id > fragments.id [delete: set null]
