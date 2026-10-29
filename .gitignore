@@ -12,11 +12,15 @@ venv.bak/
 dist/
 build/
 .pytest_cache/
+.mypy_cache/
 .coverage
 htmlcov/
 celerybeat-schedule
 celerybeat.pid
 
+target/
+*.class
+hs_err_pid*.log
 
 node_modules/
 dist/
@@ -25,31 +29,26 @@ build/
 .npm/
 .eslintcache
 
-
 .env
 
-
 *.sql
+!backend/src/main/resources/db/migration/*.sql
 *.sqlite
 *.sqlite3
 
-
 .idea/
+*.iml
 .vscode/
-
 
 .DS_Store
 Thumbs.db
 Desktop.ini
-
 
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 torch_cache/
-
-
 
 *.mp3
 *.wav
@@ -59,16 +58,13 @@ torch_cache/
 *.aac
 vocals_test.mp3
 
-
 *.pt
 *.pth
 *.th
 *.ckpt
 
-
 temp/
 tmp/
 data/
-
 
 docker-compose.override.yml

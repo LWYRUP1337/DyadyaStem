@@ -1,7 +1,5 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
+target/
+.idea/
+*.iml
 .env
 .git
-.pytest_cache/
