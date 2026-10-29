@@ -1,12 +1,10 @@
-import os
-
 from celery import Celery
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
+import config
 
 app = Celery(
     "dyadyastem_worker",
-    broker=REDIS_URL,
+    broker=config.REDIS_URL,
     include=["tasks.process_audio"],
 )
 
@@ -14,6 +12,8 @@ app.conf.update(
     task_acks_late=True,
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
-    task_track_started=True,
+    broker_transport_options={"visibility_timeout": config.VISIBILITY_TIMEOUT_SEC},
+    task_soft_time_limit=config.TASK_SOFT_TIME_LIMIT_SEC,
+    task_time_limit=config.TASK_TIME_LIMIT_SEC,
     timezone="UTC",
 )

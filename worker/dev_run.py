@@ -17,7 +17,7 @@ def main() -> None:
     path = Path(__file__).resolve().parent / "test-tracks" / sys.argv[1]
     model = sys.argv[2] if len(sys.argv) > 2 else "htdemucs"
     project_id = str(uuid.uuid4())
-    key = f"sources/{project_id}.mp3"
+    key = s3.source_key(project_id)
 
     s3.upload(path, key)
     with Session(engine) as session, session.begin():
@@ -43,10 +43,10 @@ def main() -> None:
     while True:
         time.sleep(3)
         project = repo.get_project(uuid.UUID(project_id))
-        print("статус:", project["status"])
-        if project["status"] != "processing":
+        print("статус:", project.status)
+        if project.status != repo.PROCESSING:
             break
-    print("duration_sec:", project["duration_sec"], "| error_message:", project["error_message"])
+    print("duration_sec:", project.duration_sec, "| error_message:", project.error_message)
     with Session(engine) as session:
         rows = session.execute(
             text("SELECT stem_type, file_key FROM tracks WHERE project_id = :id ORDER BY stem_type"),

@@ -45,7 +45,7 @@ def url(key: str) -> None:
 
 
 def links(project_id: str) -> None:
-    for obj in s3.list_objects(f"stems/{project_id}/"):
+    for obj in s3.list_objects(s3.stems_prefix(project_id)):
         print(f"{Path(obj['Key']).stem}: {presign(obj['Key'])}")
 
 

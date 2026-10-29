@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import config
+from errors import ProcessingError
 
 log = logging.getLogger(__name__)
 
@@ -13,11 +14,7 @@ STEMS_BY_MODEL = {
     "htdemucs_6s": ["vocals", "drums", "bass", "other", "guitar", "piano"],
 }
 
-NETWORK_ERROR_MARKERS = ("urlopen error", "HTTP Error", "Connection", "Name or service not known")
-
-
-class ProcessingError(Exception):
-    pass
+OOM_RETURN_CODES = (-9, 137)
 
 
 def separate(input_path: Path, out_dir: Path, model: str) -> dict[str, Path]:
@@ -36,25 +33,12 @@ def separate(input_path: Path, out_dir: Path, model: str) -> dict[str, Path]:
     cmd.append(str(input_path))
 
     log.info("запускаю Demucs: %s", " ".join(cmd))
-    try:
-        proc = subprocess.run(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-            timeout=config.DEMUCS_TIMEOUT_SEC,
-        )
-    except subprocess.TimeoutExpired:
-        raise ProcessingError("Обработка заняла слишком много времени и была остановлена")
+    proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
 
     if proc.returncode != 0:
-        tail = (proc.stderr or "")[-1500:]
-        log.error("Demucs завершился с кодом %s:\n%s", proc.returncode, tail)
-        if proc.returncode in (-9, 137):
+        log.error("Demucs завершился с кодом %s:\n%s", proc.returncode, (proc.stderr or "")[-1500:])
+        if proc.returncode in OOM_RETURN_CODES:
             raise ProcessingError("Не хватило памяти для обработки трека. Попробуйте трек покороче")
-        if any(marker in tail for marker in NETWORK_ERROR_MARKERS):
-            raise ProcessingError("Модель разделения недоступна: веса не скачаны")
         raise ProcessingError("Не удалось разделить трек на дорожки")
 
     track_dir = out_dir / model / input_path.stem

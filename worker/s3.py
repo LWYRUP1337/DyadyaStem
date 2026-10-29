@@ -1,4 +1,5 @@
 import functools
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -6,6 +7,18 @@ import boto3
 from botocore.config import Config
 
 import config
+
+
+def source_key(project_id: uuid.UUID) -> str:
+    return f"sources/{project_id}.mp3"
+
+
+def stems_prefix(project_id: uuid.UUID) -> str:
+    return f"stems/{project_id}/"
+
+
+def stem_key(project_id: uuid.UUID, stem: str) -> str:
+    return f"{stems_prefix(project_id)}{stem}.mp3"
 
 
 @functools.lru_cache(maxsize=1)
