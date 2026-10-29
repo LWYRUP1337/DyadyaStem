@@ -110,9 +110,9 @@ services:
       <<: [*storage-env, *limits-env]
       DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
+      TASK_SOFT_TIME_LIMIT_SEC: ${TASK_SOFT_TIME_LIMIT_SEC:-1800}
     volumes:
       - ./worker:/app
-      - torch_cache:/models
     depends_on:
       redis:
         condition: service_healthy
@@ -149,4 +149,3 @@ volumes:
   redis_data:
   garage_meta:
   garage_data:
-  torch_cache:
