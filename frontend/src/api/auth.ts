@@ -1,10 +1,14 @@
-import type { AuthResponse } from '../types'
+import type { AuthResponse, User } from '../types'
 import { request, USE_MOCKS, HttpError } from './client'
 
 const wait = (ms = 400) => new Promise((r) => setTimeout(r, ms))
 
-// Мок: аккаунт «существует», если почта начинается с "test"
-const mockUser = (email: string) => ({ id: 'mock-id', email })
+// Мок хранит почту в localStorage, чтобы /auth/me знал, кто вошёл
+const MOCK_EMAIL_KEY = 'mock_email'
+const mockUser = (email: string) => {
+  localStorage.setItem(MOCK_EMAIL_KEY, email)
+  return { id: 'mock-id', email }
+}
 
 export async function checkEmail(email: string): Promise<{ exists: boolean }> {
   if (USE_MOCKS) {
@@ -37,4 +41,17 @@ export async function register(
     method: 'POST',
     body: JSON.stringify({ email, password, password_confirm }),
   })
+}
+
+export async function getMe(): Promise<User> {
+  if (USE_MOCKS) {
+    await wait(200)
+    return { id: 'mock-id', email: localStorage.getItem(MOCK_EMAIL_KEY) ?? 'user@example.com' }
+  }
+  return request('/auth/me')
+}
+
+export async function logout(): Promise<void> {
+  if (USE_MOCKS) return
+  await request('/auth/logout', { method: 'POST' })
 }
