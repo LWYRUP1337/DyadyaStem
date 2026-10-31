@@ -1,0 +1,33 @@
+:root {
+  /* фоны */
+  --color-bg: #0a0a0a;
+  --color-field: rgba(32, 55, 64, 0.47);
+  --color-card: #000000;
+
+  /* текст */
+  --color-text: #ffffff;
+  --color-text-soft: #defffb;
+  --color-placeholder: #defff1;
+
+  /* акцент */
+  --color-accent: #73fbc5;
+  --color-accent-btn: rgba(115, 251, 197, 0.61);
+
+  /* состояния */
+  --color-error: rgba(255, 147, 183, 0.72);
+
+  /* рамки */
+  --color-border-card: rgba(209, 209, 209, 0.08);
+  --border-card: 3px solid var(--color-border-card);
+
+  /* логотип: градиент поверх сплошного цвета */
+  --logo-bg: linear-gradient(90deg, rgba(33, 138, 135, 0) 0%, #73e2f0 100%), #065e58;
+
+  /* скругления */
+  --radius-field: 13px;
+  --radius-card: 25px;
+
+  /* шрифты */
+  --font-main: 'Montserrat', sans-serif;
+  --font-logo: 'Unbounded', sans-serif;
+}
