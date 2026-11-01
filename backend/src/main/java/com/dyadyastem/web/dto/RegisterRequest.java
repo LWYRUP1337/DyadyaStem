@@ -10,9 +10,9 @@ import jakarta.validation.constraints.Size;
  * Совпадение пароля и подтверждения проверяет {@code AuthService}.
  */
 public record RegisterRequest(
-        @NotBlank @Email @Size(max = 255) String email,
-        @NotNull @Size(min = 8, max = 72, message = "weak_password") String password,
-        @NotNull String passwordConfirm) {
+        @NotBlank(message = "required") @Email(message = "invalid_email") @Size(max = 255, message = "too_long") String email,
+        @NotNull(message = "required") @Size(min = 8, max = 72, message = "weak_password") String password,
+        @NotNull(message = "required") String passwordConfirm) {
 
     public RegisterRequest {
         email = Emails.normalize(email);
