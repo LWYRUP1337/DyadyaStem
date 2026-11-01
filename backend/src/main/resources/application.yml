@@ -1,6 +1,10 @@
 server:
   port: 8000
   shutdown: graceful
+  tomcat:
+    # файл больше лимита: Tomcat по умолчанию дочитывает лишь 2 МБ тела и рвёт соединение,
+    # и браузер видит сетевую ошибку вместо 413 file_too_large
+    max-swallow-size: 64MB
 
 spring:
   application:
