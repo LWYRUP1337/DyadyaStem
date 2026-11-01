@@ -2,6 +2,7 @@ package com.dyadyastem;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -25,6 +26,20 @@ class WebTest extends PostgresTest {
     @Test
     void openApiIsServed() throws Exception {
         mvc.perform(get("/openapi.json")).andExpect(status().isOk());
+    }
+
+    @Test
+    void swaggerUiIsServedOnDocs() throws Exception {
+        mvc.perform(get("/docs")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    void wrongMethodReturnsDetail() throws Exception {
+        // 405 тоже должен приходить в едином формате { "detail": ... }, а не в стандартном формате Spring
+        mvc.perform(post("/health"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.detail").value("method_not_allowed"));
     }
 
     @Test
