@@ -53,3 +53,14 @@ export async function deleteProject(id: string): Promise<void> {
   }
   await request(`/projects/${id}`, { method: 'DELETE' })
 }
+
+export async function retryProject(id: string): Promise<void> {
+  if (USE_MOCKS) {
+    await wait()
+    mockProjects = mockProjects.map((p) =>
+      p.id === id ? { ...p, status: 'processing', error_message: null } : p,
+    )
+    return
+  }
+  await request(`/projects/${id}/retry`, { method: 'POST' })
+}

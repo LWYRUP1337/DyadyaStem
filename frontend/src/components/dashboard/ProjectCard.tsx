@@ -1,0 +1,88 @@
+import type { ProjectListItem } from '../../types'
+import './ProjectCard.css'
+
+function formatDuration(sec: number | null): string {
+  if (sec === null) return '-'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function stemsLabel(model: ProjectListItem['model']): string {
+  return model === 'htdemucs_6s' ? '6 стемов' : '4 стема'
+}
+
+interface Props {
+  project: ProjectListItem
+  onOpen: (id: string) => void
+  onDelete: (id: string) => void
+  onRetry: (id: string) => void
+}
+
+export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Props) {
+  const { status } = project
+
+  return (
+    <article className="card">
+      <div
+        className={`card__body ${status === 'ready' ? 'card__body--clickable' : ''}`}
+        onClick={() => status === 'ready' && onOpen(project.id)}
+      >
+        <h3 className="card__name">{project.name}</h3>
+
+        {status === 'ready' && <p className="card__meta">{formatDuration(project.duration_sec)}</p>}
+        {status === 'processing' && (
+          <>
+            <p className="card__meta">-</p>
+            <p className="card__state">В обработке</p>
+            <div className="card__progress"><div className="card__progress-bar" /></div>
+          </>
+        )}
+        {status === 'error' && (
+          <>
+            <p className="card__meta">-</p>
+            <p className="card__state card__state--error" title={project.error_message ?? ''}>
+              Ошибка
+            </p>
+          </>
+        )}
+
+        <div className="card__footer">
+          <span className="card__badge">{stemsLabel(project.model)}</span>
+          <div className="card__actions">
+            {status === 'error' && (
+              <button
+                className="card__icon"
+                type="button"
+                title="Повторить"
+                onClick={(e) => { e.stopPropagation(); onRetry(project.id) }}
+              >
+                ↻
+              </button>
+            )}
+            {status === 'ready' && (
+              <button
+                className="card__icon card__icon--play"
+                type="button"
+                title="Открыть"
+                onClick={(e) => { e.stopPropagation(); onOpen(project.id) }}
+              >
+                ▶
+              </button>
+            )}
+            <button
+              className="card__icon"
+              type="button"
+              title="Удалить"
+              onClick={(e) => { e.stopPropagation(); onDelete(project.id) }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p className="card__date">Только что</p>
+    </article>
+  )
+}
