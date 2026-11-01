@@ -1,10 +1,11 @@
 import Header from '../../components/common/Header'
+import CreateProject from '../../components/dashboard/CreateProject'
 
 export default function DashboardPage() {
   return (
     <>
       <Header />
-      <h1 style={{ padding: 40 }}>Мои проекты</h1>
+      <CreateProject />
     </>
   )
 }

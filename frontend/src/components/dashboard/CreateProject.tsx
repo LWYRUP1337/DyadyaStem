@@ -1,0 +1,109 @@
+import { useRef, useState, type DragEvent } from 'react'
+import type { ProjectModel } from '../../types'
+import './CreateProject.css'
+
+const MAX_SIZE_MB = 25
+
+function validateFile(file: File): string {
+  const isMp3 = file.name.toLowerCase().endsWith('.mp3')
+  if (!isMp3) return 'Файл не распознан как mp3'
+  if (file.size > MAX_SIZE_MB * 1024 * 1024) return `Файл больше ${MAX_SIZE_MB} МБ`
+  return ''
+}
+
+export default function CreateProject() {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [name, setName] = useState('Untitled1')
+  const [model, setModel] = useState<ProjectModel>('htdemucs')
+
+  function pickFile(f: File | undefined) {
+    if (!f) return
+    const err = validateFile(f)
+    setError(err)
+    setFile(err ? null : f)
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault()
+    setDragging(false)
+    pickFile(e.dataTransfer.files[0])
+  }
+
+  return (
+    <section className="create">
+      <div className="create__text">
+        <h1 className="create__title">Создание нового проекта</h1>
+        <p className="create__subtitle">
+          Загрузите <span>трек</span>, разделите его на <span>дорожки</span>
+          <br />и начните <span>практиковаться</span>
+        </p>
+      </div>
+
+      <div className="create__panel">
+        <div className="create__tabs">
+          <button className="create__tab create__tab--active" type="button">
+            Импорт файла
+          </button>
+          <button className="create__tab" type="button" disabled>
+            Импорт из xlsx
+          </button>
+        </div>
+
+        <div
+          className={`create__drop ${dragging ? 'create__drop--active' : ''}`}
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".mp3,audio/mpeg"
+            hidden
+            onChange={(e) => pickFile(e.target.files?.[0])}
+          />
+          <p className="create__drop-text">
+            {file ? file.name : 'Перетащите или выберите файл mp3'}
+          </p>
+        </div>
+        {error && <p className="create__error">{error}</p>}
+
+        <div className="create__row">
+          <label className="create__label">Имя проекта</label>
+          <input
+            className="create__name"
+            value={name}
+            maxLength={100}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+
+        <div className="create__row">
+          <label className="create__label">Выбор модели</label>
+          <div className="create__models">
+            {(['htdemucs', 'htdemucs_6s'] as ProjectModel[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={`create__model ${model === m ? 'create__model--active' : ''}`}
+                onClick={() => setModel(m)}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          <button className="create__submit" type="button" disabled={!file || !name.trim()}>
+            Создать
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
