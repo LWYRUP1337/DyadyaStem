@@ -4,6 +4,24 @@ import './CreateProject.css'
 
 const MAX_SIZE_MB = 25
 
+const MAX_DURATION_SEC = 600
+
+function getDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file)
+    const audio = new Audio()
+    const done = (value: number | null) => {
+      URL.revokeObjectURL(url)
+      resolve(value)
+    }
+    audio.addEventListener('loadedmetadata', () => {
+      done(Number.isFinite(audio.duration) ? audio.duration : null)
+    })
+    audio.addEventListener('error', () => done(null))
+    audio.src = url
+  })
+}
+
 function validateFile(file: File): string {
   const isMp3 = file.name.toLowerCase().endsWith('.mp3')
   if (!isMp3) return 'Файл не распознан как mp3'
@@ -19,12 +37,18 @@ export default function CreateProject() {
   const [name, setName] = useState('Untitled1')
   const [model, setModel] = useState<ProjectModel>('htdemucs')
 
-  function pickFile(f: File | undefined) {
-    if (!f) return
-    const err = validateFile(f)
-    setError(err)
-    setFile(err ? null : f)
+  async function pickFile(f: File | undefined) {
+  if (!f) return
+  let err = validateFile(f)
+  if (!err) {
+    const duration = await getDuration(f)
+    if (duration !== null && duration > MAX_DURATION_SEC) {
+      err = 'Трек длиннее 10 минут'
+    }
   }
+  setError(err)
+  setFile(err ? null : f)
+}
 
   function onDrop(e: DragEvent) {
     e.preventDefault()
