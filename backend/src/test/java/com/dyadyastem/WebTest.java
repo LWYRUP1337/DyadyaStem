@@ -7,16 +7,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+
+import com.dyadyastem.security.TokenService;
 
 @AutoConfigureMockMvc
 class WebTest extends PostgresTest {
 
     @Autowired
     MockMvc mvc;
+    @Autowired
+    TokenService tokens;
 
     @Test
     void healthIsUp() throws Exception {
@@ -44,7 +50,12 @@ class WebTest extends PostgresTest {
 
     @Test
     void unknownPathReturnsDetail() throws Exception {
-        mvc.perform(get("/nope")).andExpect(status().isNotFound()).andExpect(jsonPath("$.detail").value("not_found"));
+        // без токена любой закрытый адрес — 401, существует он или нет; с токеном — 404 в формате detail
+        mvc.perform(get("/nope")).andExpect(status().isUnauthorized());
+        String token = tokens.issue(UUID.randomUUID());
+        mvc.perform(get("/nope").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("not_found"));
     }
 
     @Test
