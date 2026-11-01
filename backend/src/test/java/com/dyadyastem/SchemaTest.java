@@ -100,6 +100,34 @@ class SchemaTest extends PostgresTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void enforcesEnumChecksAndUniqueStemPerProject() {
+        // CHECK-ограничения из V1__init.sql: в БД попадают только значения перечислений строчными буквами
+        Project project = newProject();
+        assertThatThrownBy(() -> jdbc.update("update projects set status = 'READY' where id = ?", project.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("update projects set model = 'mdx' where id = ?", project.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertTrack(project, "flute")).isInstanceOf(DataIntegrityViolationException.class);
+
+        // unique(project_id, stem_type): воркер не может записать два стема одного типа в один проект
+        insertTrack(project, "vocals");
+        assertThatThrownBy(() -> insertTrack(project, "vocals")).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void rejectsDuplicateEmail() {
+        String email = UUID.randomUUID() + "@test.local";
+        users.saveAndFlush(new User(email, "hash"));
+        assertThatThrownBy(() -> users.saveAndFlush(new User(email, "hash")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private void insertTrack(Project project, String stemType) {
+        jdbc.update("insert into tracks (id, project_id, stem_type, file_key) values (?, ?, ?, 'stems/x.mp3')",
+                UUID.randomUUID(), project.getId(), stemType);
+    }
+
     private Project newProject() {
         return tx.execute(s -> {
             User user = users.save(new User(UUID.randomUUID() + "@test.local", "hash"));
