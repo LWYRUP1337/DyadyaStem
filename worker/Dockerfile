@@ -20,6 +20,9 @@ RUN pip install --no-deps demucs==4.0.1 \
 
 RUN python -c "from demucs.pretrained import get_model; get_model('htdemucs'); get_model('htdemucs_6s')"
 
+
+
+
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
