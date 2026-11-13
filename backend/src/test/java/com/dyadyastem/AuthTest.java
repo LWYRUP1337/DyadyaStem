@@ -17,7 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.dyadyastem.repository.UserRepository;
+import com.dyadyastem.dao.UserDao;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,7 +31,7 @@ class AuthTest extends PostgresTest {
     @Autowired
     JsonMapper json;
     @Autowired
-    UserRepository users;
+    UserDao users;
 
     @Test
     void registerReturnsTokenThatOpensMe() throws Exception {

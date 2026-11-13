@@ -8,9 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import com.dyadyastem.dao.ProjectDao;
 import com.dyadyastem.domain.ProjectStatus;
 import com.dyadyastem.queue.CeleryTaskQueue;
-import com.dyadyastem.repository.ProjectRepository;
 import com.dyadyastem.storage.StorageService;
 
 /**
@@ -26,9 +26,9 @@ public class ProjectQueueListener {
 
     private final CeleryTaskQueue queue;
     private final StorageService storage;
-    private final ProjectRepository projects;
+    private final ProjectDao projects;
 
-    public ProjectQueueListener(CeleryTaskQueue queue, StorageService storage, ProjectRepository projects) {
+    public ProjectQueueListener(CeleryTaskQueue queue, StorageService storage, ProjectDao projects) {
         this.queue = queue;
         this.storage = storage;
         this.projects = projects;
@@ -51,6 +51,7 @@ public class ProjectQueueListener {
                     .ifPresent(p -> {
                         p.setStatus(ProjectStatus.ERROR);
                         p.setErrorMessage(QUEUE_FAILED);
+                        projects.save(p);
                     });
         }
     }

@@ -3,15 +3,15 @@ package com.dyadyastem.service;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.dyadyastem.dao.UserDao;
 import com.dyadyastem.domain.User;
-import com.dyadyastem.repository.UserRepository;
 import com.dyadyastem.security.TokenService;
 import com.dyadyastem.web.dto.AuthResponse;
 import com.dyadyastem.web.dto.LoginRequest;
@@ -25,11 +25,11 @@ public class AuthService {
     /** BCrypt молча обрезает пароль после 72 байт, а Spring Security 7 на таком пароле бросает исключение. */
     private static final int BCRYPT_MAX_BYTES = 72;
 
-    private final UserRepository users;
+    private final UserDao users;
     private final PasswordEncoder passwords;
     private final TokenService tokens;
 
-    public AuthService(UserRepository users, PasswordEncoder passwords, TokenService tokens) {
+    public AuthService(UserDao users, PasswordEncoder passwords, TokenService tokens) {
         this.users = users;
         this.passwords = passwords;
         this.tokens = tokens;
@@ -54,8 +54,8 @@ public class AuthService {
         }
         User user;
         try {
-            user = users.saveAndFlush(new User(request.email(), passwords.encode(request.password())));
-        } catch (DataIntegrityViolationException e) {
+            user = users.insert(new User(request.email(), passwords.encode(request.password())));
+        } catch (DuplicateKeyException e) {
             // два одновременных запроса с одним email: existsByEmail прошёл у обоих, сработал unique в БД
             throw emailTaken();
         }

@@ -29,9 +29,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
+import com.dyadyastem.dao.UserDao;
 import com.dyadyastem.domain.User;
 import com.dyadyastem.queue.CeleryTaskQueue;
-import com.dyadyastem.repository.UserRepository;
 import com.dyadyastem.security.TokenService;
 import com.dyadyastem.storage.StorageService;
 
@@ -53,7 +53,7 @@ class ProjectTest extends PostgresTest {
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
-    UserRepository users;
+    UserDao users;
     @Autowired
     TokenService tokens;
 
@@ -62,7 +62,7 @@ class ProjectTest extends PostgresTest {
 
     @BeforeEach
     void newUser() {
-        userId = users.save(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
+        userId = users.insert(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
         token = tokens.issue(userId);
     }
 
@@ -103,7 +103,7 @@ class ProjectTest extends PostgresTest {
     void listReturnsOnlyOwnProjectsNewestFirst() throws Exception {
         UUID older = insertProject(userId, "Старый", "error", "Трек длиннее 10 минут", "2026-10-09T12:00:00Z");
         UUID newer = insertProject(userId, "Новый", "ready", null, "2026-10-10T18:30:00Z");
-        UUID otherUser = users.save(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
+        UUID otherUser = users.insert(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
         insertProject(otherUser, "Чужой", "ready", null, "2026-10-11T00:00:00Z");
 
         mvc.perform(get("/projects").header("Authorization", "Bearer " + token))

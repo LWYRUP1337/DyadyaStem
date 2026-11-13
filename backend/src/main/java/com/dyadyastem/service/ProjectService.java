@@ -17,14 +17,14 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.dyadyastem.config.AppProperties;
+import com.dyadyastem.dao.ProjectDao;
+import com.dyadyastem.dao.ProjectStateDao;
+import com.dyadyastem.dao.UserDao;
 import com.dyadyastem.domain.Project;
 import com.dyadyastem.domain.ProjectState;
 import com.dyadyastem.domain.ProjectStatus;
 import com.dyadyastem.domain.SeparationModel;
 import com.dyadyastem.domain.User;
-import com.dyadyastem.repository.ProjectRepository;
-import com.dyadyastem.repository.ProjectStateRepository;
-import com.dyadyastem.repository.UserRepository;
 import com.dyadyastem.storage.StorageService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
 import com.dyadyastem.web.dto.ProjectSummary;
@@ -33,16 +33,16 @@ import com.dyadyastem.web.dto.ProjectSummary;
 @Service
 public class ProjectService {
 
-    private final ProjectRepository projects;
-    private final ProjectStateRepository states;
-    private final UserRepository users;
+    private final ProjectDao projects;
+    private final ProjectStateDao states;
+    private final UserDao users;
     private final StorageService storage;
     private final Mp3Inspector mp3;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
     private final AppProperties.Limits limits;
 
-    public ProjectService(ProjectRepository projects, ProjectStateRepository states, UserRepository users,
+    public ProjectService(ProjectDao projects, ProjectStateDao states, UserDao users,
             StorageService storage, Mp3Inspector mp3, ApplicationEventPublisher events, TransactionTemplate tx,
             AppProperties properties) {
         this.projects = projects;
@@ -86,7 +86,7 @@ public class ProjectService {
      */
     private ProjectCreatedResponse createInTransaction(UUID userId, String name, String songTitle,
             SeparationModel model, Path source) {
-        User user = users.findByIdForUpdate(userId)
+        User user = users.lockById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
         if (projects.countByUserIdAndStatus(userId, ProjectStatus.PROCESSING) >= limits.maxProcessingProjects()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "too_many_processing");
@@ -103,6 +103,8 @@ public class ProjectService {
             throw new UncheckedIOException(e);
         }
         project.setSourceFileKey(key);
+        // явное сохранение: по контракту DAO изменения записываются только через save
+        projects.save(project);
 
         events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
         return new ProjectCreatedResponse(project.getId(), project.getStatus());
@@ -111,7 +113,7 @@ public class ProjectService {
     /** Проекты пользователя, свежие сверху (дашборд, ФТ-8). Поиск — на клиенте. */
     @Transactional(readOnly = true)
     public List<ProjectSummary> list(UUID userId) {
-        return projects.findByUserIdOrderByCreatedAtDesc(userId).stream().map(ProjectSummary::of).toList();
+        return projects.findByUserIdNewestFirst(userId).stream().map(ProjectSummary::of).toList();
     }
 
     private static String blankToNull(String value) {
