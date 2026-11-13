@@ -13,10 +13,6 @@ import com.dyadyastem.domain.ProjectStatus;
 import com.dyadyastem.queue.CeleryTaskQueue;
 import com.dyadyastem.storage.StorageService;
 
-/**
- * Что делать после транзакции создания проекта (ТЗ 1.4: задача ставится только после коммита).
- * Если поставить задачу раньше, воркер может прочитать БД до коммита и не найти проект.
- */
 @Component
 public class ProjectQueueListener {
 
@@ -34,11 +30,6 @@ public class ProjectQueueListener {
         this.projects = projects;
     }
 
-    /**
-     * Коммит прошёл — отдаём задачу воркеру. Если Redis недоступен, проект иначе навсегда застрял бы
-     * в {@code processing} и занимал место в лимите, поэтому переводим его в {@code error} с понятной причиной.
-     * Транзакция создания уже закрыта, для этой записи нужна новая ({@code REQUIRES_NEW}).
-     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void enqueue(ProjectSubmittedEvent event) {
@@ -56,7 +47,6 @@ public class ProjectQueueListener {
         }
     }
 
-    /** Транзакция откатилась после загрузки файла — убираем исходник, чтобы в бакете не копился мусор. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
     public void cleanUp(ProjectSubmittedEvent event) {
         try {

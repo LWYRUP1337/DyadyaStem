@@ -29,7 +29,6 @@ import com.dyadyastem.storage.StorageService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
 import com.dyadyastem.web.dto.ProjectSummary;
 
-/** Создание проекта из mp3 и список проектов (БЭК-2.2). */
 @Service
 public class ProjectService {
 
@@ -60,16 +59,13 @@ public class ProjectService {
         if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_mp3");
         }
-        // основной лимит размера — spring.servlet.multipart.max-file-size; здесь страховка на случай его смены
         if (file.getSize() > limits.maxUploadMb() * 1024L * 1024L) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "file_too_large");
         }
         Path temp = null;
         try {
-            // mp3agic читает файл с диска, поэтому сначала копируем загрузку во временный файл
             temp = Files.createTempFile("upload-", ".mp3");
             file.transferTo(temp);
-            // проверка до транзакции: разбор файла не должен держать блокировку пользователя
             mp3.check(temp);
             Path source = temp;
             return tx.execute(status -> createInTransaction(userId, name.strip(), blankToNull(songTitle), model, source));
@@ -80,10 +76,6 @@ public class ProjectService {
         }
     }
 
-    /**
-     * Одна транзакция: проверка лимита, {@code Project} + {@code ProjectState}, загрузка исходника в Garage.
-     * Задачу воркеру ставит {@link ProjectQueueListener} уже после коммита.
-     */
     private ProjectCreatedResponse createInTransaction(UUID userId, String name, String songTitle,
             SeparationModel model, Path source) {
         User user = users.lockById(userId)
@@ -92,7 +84,6 @@ public class ProjectService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "too_many_processing");
         }
 
-        // id генерируется при save, он нужен для ключа файла sources/{project_id}.mp3
         Project project = projects.save(new Project(user, name, songTitle, model));
         states.save(new ProjectState(project));
 
@@ -103,14 +94,12 @@ public class ProjectService {
             throw new UncheckedIOException(e);
         }
         project.setSourceFileKey(key);
-        // явное сохранение: по контракту DAO изменения записываются только через save
         projects.save(project);
 
         events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
         return new ProjectCreatedResponse(project.getId(), project.getStatus());
     }
 
-    /** Проекты пользователя, свежие сверху (дашборд, ФТ-8). Поиск — на клиенте. */
     @Transactional(readOnly = true)
     public List<ProjectSummary> list(UUID userId) {
         return projects.findByUserIdNewestFirst(userId).stream().map(ProjectSummary::of).toList();
@@ -127,7 +116,6 @@ public class ProjectService {
         try {
             Files.deleteIfExists(file);
         } catch (IOException ignored) {
-            // временный файл всё равно в tmp; ошибка удаления не должна ломать ответ
         }
     }
 }
