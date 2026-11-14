@@ -5,6 +5,7 @@ import { getProjects, deleteProject, retryProject } from '../../api/projects'
 import ProjectCard from './ProjectCard'
 import './ProjectsSection.css'
 
+
 // Поиск по контракту: регистр не важен, каждое слово запроса есть в названии
 function matches(name: string, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -12,7 +13,7 @@ function matches(name: string, query: string): boolean {
   return words.every((w) => lower.includes(w))
 }
 
-export default function ProjectsSection() {
+export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
   const navigate = useNavigate()
   const [projects, setProjects] = useState<ProjectListItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -31,9 +32,10 @@ export default function ProjectsSection() {
   }
 
   useEffect(() => {
-    load()
-  }, [])
+  load()
+  }, [reloadKey])
 
+  
   const visible = useMemo(
     () => projects.filter((p) => matches(p.name, query)),
     [projects, query],
