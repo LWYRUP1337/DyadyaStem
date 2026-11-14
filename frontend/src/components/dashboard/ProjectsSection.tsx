@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ProjectListItem } from '../../types'
-import { getProjects, deleteProject, retryProject } from '../../api/projects'
+import { getProjects, deleteProject, retryProject, getProjectStatus } from '../../api/projects'
 import ProjectCard from './ProjectCard'
 import './ProjectsSection.css'
-
 
 // Поиск по контракту: регистр не важен, каждое слово запроса есть в названии
 function matches(name: string, query: string): boolean {
@@ -19,6 +18,7 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [toast, setToast] = useState('')
 
   async function load() {
     try {
@@ -32,10 +32,42 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
   }
 
   useEffect(() => {
-  load()
+    load()
   }, [reloadKey])
 
-  
+  // Опрос статуса: пока есть проекты в processing, раз в 1,5 с
+  useEffect(() => {
+    const processing = projects.filter((p) => p.status === 'processing')
+    if (processing.length === 0) return
+
+    const timer = setInterval(async () => {
+      for (const p of processing) {
+        try {
+          const res = await getProjectStatus(p.id)
+          if (res.status === 'processing') continue
+          setProjects((prev) =>
+            prev.map((x) =>
+              x.id === p.id ? { ...x, status: res.status, error_message: res.error_message ?? null } : x,
+            ),
+          )
+          if (res.status === 'ready') setToast(`Проект «${p.name}» готов к работе`)
+          if (res.status === 'error') setToast(`Проект «${p.name}»: ошибка обработки`)
+        } catch {
+          /* сеть моргнула, попробуем на следующем тике */
+        }
+      }
+    }, 1500)
+
+    return () => clearInterval(timer)
+  }, [projects])
+
+  // Уведомление исчезает само через 5 секунд
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(''), 5000)
+    return () => clearTimeout(t)
+  }, [toast])
+
   const visible = useMemo(
     () => projects.filter((p) => matches(p.name, query)),
     [projects, query],
@@ -80,6 +112,12 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
       )}
       {!loading && projects.length > 0 && visible.length === 0 && (
         <p className="projects__message">Ничего не найдено</p>
+      )}
+
+      {toast && (
+        <div className="projects__toast" onClick={() => setToast('')}>
+          {toast}
+        </div>
       )}
 
       <div className="projects__grid">
