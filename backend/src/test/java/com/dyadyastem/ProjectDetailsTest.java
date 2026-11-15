@@ -104,9 +104,36 @@ class ProjectDetailsTest extends PostgresTest {
     }
 
     @Test
+    void statusHasErrorMessageOnlyForError() throws Exception {
+        UUID processing = insertProject(userId, "processing", null);
+        UUID ready = insertProject(userId, "ready", null);
+        UUID failed = insertProject(userId, "error", "Трек длиннее 10 минут");
+
+        perform(get("/projects/{id}/status", processing))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("processing"))
+                .andExpect(jsonPath("$.error_message").doesNotExist());
+        perform(get("/projects/{id}/status", ready))
+                .andExpect(jsonPath("$.status").value("ready"))
+                .andExpect(jsonPath("$.error_message").doesNotExist());
+        perform(get("/projects/{id}/status", failed))
+                .andExpect(jsonPath("$.status").value("error"))
+                .andExpect(jsonPath("$.error_message").value("Трек длиннее 10 минут"));
+    }
+
+    @Test
+    void statusReturns404ForForeignProject() throws Exception {
+        UUID foreign = insertProject(newUserId(), "processing", null);
+        perform(get("/projects/{id}/status", foreign))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("not_found"));
+    }
+
+    @Test
     void requiresToken() throws Exception {
         UUID id = insertProject(userId, "ready", null);
         mvc.perform(get("/projects/{id}", id)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/projects/{id}/status", id)).andExpect(status().isUnauthorized());
     }
 
     ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {

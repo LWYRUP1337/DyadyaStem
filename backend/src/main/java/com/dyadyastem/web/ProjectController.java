@@ -22,6 +22,7 @@ import com.dyadyastem.service.ProjectService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
 import com.dyadyastem.web.dto.ProjectDetails;
 import com.dyadyastem.web.dto.ProjectListResponse;
+import com.dyadyastem.web.dto.ProjectStatusResponse;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotBlank;
@@ -63,5 +64,10 @@ public class ProjectController {
     @GetMapping("/{id}")
     public ProjectDetails get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return projects.get(TokenService.userId(jwt), id);
+    }
+
+    @GetMapping("/{id}/status")
+    public ProjectStatusResponse status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return projects.status(TokenService.userId(jwt), id);
     }
 }

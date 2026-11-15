@@ -31,6 +31,7 @@ import com.dyadyastem.domain.User;
 import com.dyadyastem.storage.StorageService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
 import com.dyadyastem.web.dto.ProjectDetails;
+import com.dyadyastem.web.dto.ProjectStatusResponse;
 import com.dyadyastem.web.dto.ProjectSummary;
 import com.dyadyastem.web.dto.TrackResponse;
 
@@ -122,6 +123,11 @@ public class ProjectService {
                         .toList()
                 : List.of();
         return ProjectDetails.of(project, trackList);
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectStatusResponse status(UUID userId, UUID projectId) {
+        return ProjectStatusResponse.of(findOwned(userId, projectId));
     }
 
     private TrackResponse toResponse(Track track) {
