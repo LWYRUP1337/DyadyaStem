@@ -1,6 +1,10 @@
 server:
   port: 8000
   shutdown: graceful
+  tomcat:
+    # файл больше лимита: Tomcat по умолчанию дочитывает лишь 2 МБ тела и рвёт соединение,
+    # и браузер видит сетевую ошибку вместо 413 file_too_large
+    max-swallow-size: 64MB
 
 spring:
   application:
@@ -54,6 +58,8 @@ management:
         enabled: false
 
 springdoc:
+  # @RequestParam в multipart-эндпоинтах (POST /projects) описываются как поля формы, а не query-параметры
+  default-support-form-data: true
   api-docs:
     path: /openapi.json
   swagger-ui:

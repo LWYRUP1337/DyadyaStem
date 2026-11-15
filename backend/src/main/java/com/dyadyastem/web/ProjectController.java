@@ -1,0 +1,86 @@
+package com.dyadyastem.web;
+
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import com.dyadyastem.domain.SeparationModel;
+import com.dyadyastem.security.TokenService;
+import com.dyadyastem.service.ProjectService;
+import com.dyadyastem.web.dto.ProjectCreatedResponse;
+import com.dyadyastem.web.dto.ProjectDetails;
+import com.dyadyastem.web.dto.ProjectListResponse;
+import com.dyadyastem.web.dto.ProjectStatusResponse;
+
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+/** Проекты (контракт, раздел «Проекты»). Пользователь всегда берётся из токена, поэтому чужие проекты не видны. */
+@Tag(name = "projects")
+@RestController
+@RequestMapping("/projects")
+public class ProjectController {
+
+    private final ProjectService projects;
+
+    public ProjectController(ProjectService projects) {
+        this.projects = projects;
+    }
+
+    @GetMapping
+    public ProjectListResponse list(@AuthenticationPrincipal Jwt jwt) {
+        return new ProjectListResponse(projects.list(TokenService.userId(jwt)));
+    }
+
+    /**
+     * Создание проекта из mp3 ({@code multipart/form-data}). Пока только {@code file};
+     * {@code source_url} как альтернатива — задача БЭК-5.1.
+     * Ответ {@code 202}: обработка идёт асинхронно, статус фронт опрашивает отдельно.
+     */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ProjectCreatedResponse create(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam("name") @NotBlank(message = "required") @Size(max = 100, message = "too_long") String name,
+            @RequestParam("model") SeparationModel model,
+            @RequestParam(value = "song_title", required = false) @Size(max = 100, message = "too_long") String songTitle,
+            @RequestPart("file") MultipartFile file) {
+        return projects.create(TokenService.userId(jwt), name, songTitle, model, file);
+    }
+
+    @GetMapping("/{id}")
+    public ProjectDetails get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return projects.get(TokenService.userId(jwt), id);
+    }
+
+    @GetMapping("/{id}/status")
+    public ProjectStatusResponse status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return projects.status(TokenService.userId(jwt), id);
+    }
+
+    @PostMapping("/{id}/retry")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ProjectCreatedResponse retry(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return projects.retry(TokenService.userId(jwt), id);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        projects.delete(TokenService.userId(jwt), id);
+    }
+}
