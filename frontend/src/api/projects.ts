@@ -1,4 +1,4 @@
-import type { ProjectDetail, ProjectListItem, StemType } from '../types'
+import type { ProjectDetail, ProjectListItem, ProjectModel, StemType } from '../types'
 import { request, USE_MOCKS } from './client'
 
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms))
@@ -63,4 +63,25 @@ export async function retryProject(id: string): Promise<void> {
     return
   }
   await request(`/projects/${id}/retry`, { method: 'POST' })
+}
+
+export async function createProject(
+  file: File,
+  name: string,
+  model: ProjectModel,
+): Promise<{ id: string; status: 'processing' }> {
+  if (USE_MOCKS) {
+    await wait(600)
+    const id = String(Date.now())
+    mockProjects = [
+      { id, name, status: 'processing', model, duration_sec: null, error_message: null, created_at: new Date().toISOString() },
+      ...mockProjects,
+    ]
+    return { id, status: 'processing' }
+  }
+  const form = new FormData()
+  form.append('name', name)
+  form.append('model', model)
+  form.append('file', file)
+  return request('/projects', { method: 'POST', body: form })
 }
