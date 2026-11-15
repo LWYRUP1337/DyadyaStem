@@ -9,6 +9,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,8 @@ import com.dyadyastem.web.dto.TrackResponse;
 
 @Service
 public class ProjectService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
 
     private final ProjectDao projects;
     private final ProjectStateDao states;
@@ -141,6 +145,16 @@ public class ProjectService {
         projects.save(project);
         events.publishEvent(new ProjectRetriedEvent(project.getId()));
         return new ProjectCreatedResponse(project.getId(), project.getStatus());
+    }
+
+    public void delete(UUID userId, UUID projectId) {
+        tx.executeWithoutResult(status -> projects.deleteById(findOwned(userId, projectId).getId()));
+        try {
+            storage.delete(StorageService.sourceKey(projectId));
+            storage.deletePrefix(StorageService.stemsPrefix(projectId));
+        } catch (RuntimeException e) {
+            log.warn("Failed to delete files of project {}", projectId, e);
+        }
     }
 
     private TrackResponse toResponse(Track track) {

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -184,11 +185,50 @@ class ProjectDetailsTest extends PostgresTest {
     }
 
     @Test
+    void deleteRemovesProjectRowsAndFiles() throws Exception {
+        UUID id = insertProject(userId, "ready", null);
+        insertTrack(id, "vocals");
+        jdbc.update("insert into fragments (id, project_id, name, loop_start, loop_end) values (?, ?, 'Фрагмент', 0, 5)",
+                UUID.randomUUID(), id);
+
+        perform(delete("/projects/{id}", id)).andExpect(status().isNoContent());
+
+        assertThat(rows("projects", "id", id)).isZero();
+        assertThat(rows("tracks", "project_id", id)).isZero();
+        assertThat(rows("project_states", "project_id", id)).isZero();
+        assertThat(rows("fragments", "project_id", id)).isZero();
+        verify(storage).delete("sources/" + id + ".mp3");
+        verify(storage).deletePrefix("stems/" + id + "/");
+    }
+
+    @Test
+    void deleteWorksForProcessingProject() throws Exception {
+        UUID id = insertProject(userId, "processing", null);
+
+        perform(delete("/projects/{id}", id)).andExpect(status().isNoContent());
+
+        assertThat(rows("projects", "id", id)).isZero();
+    }
+
+    @Test
+    void deleteReturns404ForForeignProject() throws Exception {
+        UUID foreign = insertProject(newUserId(), "ready", null);
+
+        perform(delete("/projects/{id}", foreign))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("not_found"));
+        assertThat(rows("projects", "id", foreign)).isEqualTo(1);
+        verify(storage, never()).delete(anyString());
+        verify(storage, never()).deletePrefix(anyString());
+    }
+
+    @Test
     void requiresToken() throws Exception {
         UUID id = insertProject(userId, "ready", null);
         mvc.perform(get("/projects/{id}", id)).andExpect(status().isUnauthorized());
         mvc.perform(get("/projects/{id}/status", id)).andExpect(status().isUnauthorized());
         mvc.perform(post("/projects/{id}/retry", id)).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/projects/{id}", id)).andExpect(status().isUnauthorized());
     }
 
     ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
@@ -205,6 +245,10 @@ class ProjectDetailsTest extends PostgresTest {
                 + "values (?, ?, 'Проект', ?, 'htdemucs', ?, ?)", id, owner, status, error, "sources/" + id + ".mp3");
         jdbc.update("insert into project_states (project_id) values (?)", id);
         return id;
+    }
+
+    long rows(String table, String column, UUID id) {
+        return jdbc.queryForObject("select count(*) from " + table + " where " + column + " = ?", Long.class, id);
     }
 
     void insertTrack(UUID projectId, String stem) {

@@ -44,4 +44,9 @@ class JpaProjectDao implements ProjectDao {
     public long countByUserIdAndStatus(UUID userId, ProjectStatus status) {
         return projects.countByUserIdAndStatus(userId, status);
     }
+
+    @Override
+    public void deleteById(UUID id) {
+        projects.deleteById(id);
+    }
 }

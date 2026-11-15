@@ -18,4 +18,6 @@ public interface ProjectDao {
     List<Project> findByUserIdNewestFirst(UUID userId);
 
     long countByUserIdAndStatus(UUID userId, ProjectStatus status);
+
+    void deleteById(UUID id);
 }
