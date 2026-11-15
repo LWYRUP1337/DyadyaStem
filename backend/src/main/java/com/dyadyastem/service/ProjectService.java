@@ -130,6 +130,19 @@ public class ProjectService {
         return ProjectStatusResponse.of(findOwned(userId, projectId));
     }
 
+    @Transactional
+    public ProjectCreatedResponse retry(UUID userId, UUID projectId) {
+        Project project = findOwned(userId, projectId);
+        if (project.getStatus() != ProjectStatus.ERROR) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "not_in_error");
+        }
+        project.setStatus(ProjectStatus.PROCESSING);
+        project.setErrorMessage(null);
+        projects.save(project);
+        events.publishEvent(new ProjectRetriedEvent(project.getId()));
+        return new ProjectCreatedResponse(project.getId(), project.getStatus());
+    }
+
     private TrackResponse toResponse(Track track) {
         return new TrackResponse(track.getId(), track.getStemType(), storage.presignGet(track.getFileKey()).toString());
     }

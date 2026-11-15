@@ -70,4 +70,10 @@ public class ProjectController {
     public ProjectStatusResponse status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return projects.status(TokenService.userId(jwt), id);
     }
+
+    @PostMapping("/{id}/retry")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ProjectCreatedResponse retry(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return projects.retry(TokenService.userId(jwt), id);
+    }
 }

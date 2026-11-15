@@ -1,16 +1,22 @@
 package com.dyadyastem;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -130,10 +136,59 @@ class ProjectDetailsTest extends PostgresTest {
     }
 
     @Test
+    void retryRestartsFailedProjectAfterCommit() throws Exception {
+        UUID id = insertProject(userId, "error", "Обработка прервалась, попробуйте ещё раз");
+        AtomicReference<String> statusWhenQueued = new AtomicReference<>();
+        doAnswer(inv -> {
+            statusWhenQueued.set(jdbc.queryForObject("select status from projects where id = ?", String.class,
+                    (UUID) inv.getArgument(0)));
+            return null;
+        }).when(queue).processAudio(any());
+
+        perform(post("/projects/{id}/retry", id))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.status").value("processing"));
+
+        verify(queue).processAudio(id);
+        assertThat(statusWhenQueued.get()).isEqualTo("processing");
+        Map<String, Object> row = jdbc.queryForMap("select status, error_message from projects where id = ?", id);
+        assertThat(row.get("status")).isEqualTo("processing");
+        assertThat(row.get("error_message")).isNull();
+    }
+
+    @Test
+    void retryReturns409WhenProjectIsNotInError() throws Exception {
+        UUID ready = insertProject(userId, "ready", null);
+        UUID processing = insertProject(userId, "processing", null);
+
+        perform(post("/projects/{id}/retry", ready))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("not_in_error"));
+        perform(post("/projects/{id}/retry", processing)).andExpect(status().isConflict());
+        verify(queue, never()).processAudio(any());
+        assertThat(jdbc.queryForObject("select status from projects where id = ?", String.class, ready))
+                .isEqualTo("ready");
+    }
+
+    @Test
+    void retryReturns404ForForeignProject() throws Exception {
+        UUID foreign = insertProject(newUserId(), "error", "Ошибка");
+
+        perform(post("/projects/{id}/retry", foreign))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("not_found"));
+        verify(queue, never()).processAudio(any());
+        assertThat(jdbc.queryForObject("select status from projects where id = ?", String.class, foreign))
+                .isEqualTo("error");
+    }
+
+    @Test
     void requiresToken() throws Exception {
         UUID id = insertProject(userId, "ready", null);
         mvc.perform(get("/projects/{id}", id)).andExpect(status().isUnauthorized());
         mvc.perform(get("/projects/{id}/status", id)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/projects/{id}/retry", id)).andExpect(status().isUnauthorized());
     }
 
     ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {

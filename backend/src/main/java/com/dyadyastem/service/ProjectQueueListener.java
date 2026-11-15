@@ -1,5 +1,7 @@
 package com.dyadyastem.service;
 
+import java.util.UUID;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -33,11 +35,21 @@ public class ProjectQueueListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void enqueue(ProjectSubmittedEvent event) {
+        send(event.projectId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void enqueue(ProjectRetriedEvent event) {
+        send(event.projectId());
+    }
+
+    private void send(UUID projectId) {
         try {
-            queue.processAudio(event.projectId());
+            queue.processAudio(projectId);
         } catch (RuntimeException e) {
-            log.error("Failed to enqueue process_audio for project {}", event.projectId(), e);
-            projects.findById(event.projectId())
+            log.error("Failed to enqueue process_audio for project {}", projectId, e);
+            projects.findById(projectId)
                     .filter(p -> p.getStatus() == ProjectStatus.PROCESSING)
                     .ifPresent(p -> {
                         p.setStatus(ProjectStatus.ERROR);
