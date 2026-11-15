@@ -1,7 +1,9 @@
-import type { ProjectDetail, ProjectListItem, ProjectModel, StemType } from '../types'
+import type { ProjectDetail, ProjectListItem, ProjectModel, ProjectStatus, StemType } from '../types'
 import { request, USE_MOCKS } from './client'
 
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms))
+// Мок: проект в processing «дозревает» через ~6 секунд после первого опроса
+const mockReadyAt = new Map<string, number>()
 
 let mockProjects: ProjectListItem[] = [
   { id: '1', name: 'Название проекта', status: 'ready', model: 'htdemucs', duration_sec: 193, error_message: null, created_at: '2026-10-31T18:30:00Z' },
@@ -84,4 +86,36 @@ export async function createProject(
   form.append('model', model)
   form.append('file', file)
   return request('/projects', { method: 'POST', body: form })
+}
+
+export interface ProjectStatusResponse {
+  status: ProjectStatus
+  error_message?: string | null
+}
+
+export async function getProjectStatus(id: string): Promise<ProjectStatusResponse> {
+  if (USE_MOCKS) {
+    await wait(200)
+    const p = mockProjects.find((x) => x.id === id)
+    if (!p) throw new Error('not found')
+    if (p.status !== 'processing') return { status: p.status, error_message: p.error_message }
+
+    if (!mockReadyAt.has(id)) mockReadyAt.set(id, Date.now() + 6000)
+    if (Date.now() >= (mockReadyAt.get(id) as number)) {
+      mockReadyAt.delete(id)
+      // проекты с «error» в названии заканчиваются ошибкой, остальные готовы
+      const failed = p.name.toLowerCase().includes('error')
+      mockProjects = mockProjects.map((x) =>
+        x.id === id
+          ? failed
+            ? { ...x, status: 'error', error_message: 'Не удалось разделить трек' }
+            : { ...x, status: 'ready', duration_sec: 193 }
+          : x,
+      )
+      const updated = mockProjects.find((x) => x.id === id)!
+      return { status: updated.status, error_message: updated.error_message }
+    }
+    return { status: 'processing' }
+  }
+  return request(`/projects/${id}/status`)
 }
