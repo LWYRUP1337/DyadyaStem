@@ -1,10 +1,13 @@
 package com.dyadyastem.web;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,6 +20,7 @@ import com.dyadyastem.domain.SeparationModel;
 import com.dyadyastem.security.TokenService;
 import com.dyadyastem.service.ProjectService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
+import com.dyadyastem.web.dto.ProjectDetails;
 import com.dyadyastem.web.dto.ProjectListResponse;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -54,5 +58,10 @@ public class ProjectController {
             @RequestParam(value = "song_title", required = false) @Size(max = 100, message = "too_long") String songTitle,
             @RequestPart("file") MultipartFile file) {
         return projects.create(TokenService.userId(jwt), name, songTitle, model, file);
+    }
+
+    @GetMapping("/{id}")
+    public ProjectDetails get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return projects.get(TokenService.userId(jwt), id);
     }
 }

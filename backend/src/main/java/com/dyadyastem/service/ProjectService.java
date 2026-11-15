@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,21 +20,26 @@ import org.springframework.web.server.ResponseStatusException;
 import com.dyadyastem.config.AppProperties;
 import com.dyadyastem.dao.ProjectDao;
 import com.dyadyastem.dao.ProjectStateDao;
+import com.dyadyastem.dao.TrackDao;
 import com.dyadyastem.dao.UserDao;
 import com.dyadyastem.domain.Project;
 import com.dyadyastem.domain.ProjectState;
 import com.dyadyastem.domain.ProjectStatus;
 import com.dyadyastem.domain.SeparationModel;
+import com.dyadyastem.domain.Track;
 import com.dyadyastem.domain.User;
 import com.dyadyastem.storage.StorageService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
+import com.dyadyastem.web.dto.ProjectDetails;
 import com.dyadyastem.web.dto.ProjectSummary;
+import com.dyadyastem.web.dto.TrackResponse;
 
 @Service
 public class ProjectService {
 
     private final ProjectDao projects;
     private final ProjectStateDao states;
+    private final TrackDao tracks;
     private final UserDao users;
     private final StorageService storage;
     private final Mp3Inspector mp3;
@@ -41,11 +47,12 @@ public class ProjectService {
     private final TransactionTemplate tx;
     private final AppProperties.Limits limits;
 
-    public ProjectService(ProjectDao projects, ProjectStateDao states, UserDao users,
+    public ProjectService(ProjectDao projects, ProjectStateDao states, TrackDao tracks, UserDao users,
             StorageService storage, Mp3Inspector mp3, ApplicationEventPublisher events, TransactionTemplate tx,
             AppProperties properties) {
         this.projects = projects;
         this.states = states;
+        this.tracks = tracks;
         this.users = users;
         this.storage = storage;
         this.mp3 = mp3;
@@ -103,6 +110,27 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public List<ProjectSummary> list(UUID userId) {
         return projects.findByUserIdNewestFirst(userId).stream().map(ProjectSummary::of).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectDetails get(UUID userId, UUID projectId) {
+        Project project = findOwned(userId, projectId);
+        List<TrackResponse> trackList = project.getStatus() == ProjectStatus.READY
+                ? tracks.findByProjectId(project.getId()).stream()
+                        .sorted(Comparator.comparing(Track::getStemType))
+                        .map(this::toResponse)
+                        .toList()
+                : List.of();
+        return ProjectDetails.of(project, trackList);
+    }
+
+    private TrackResponse toResponse(Track track) {
+        return new TrackResponse(track.getId(), track.getStemType(), storage.presignGet(track.getFileKey()).toString());
+    }
+
+    private Project findOwned(UUID userId, UUID projectId) {
+        return projects.findByIdAndUserId(projectId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "not_found"));
     }
 
     private static String blankToNull(String value) {

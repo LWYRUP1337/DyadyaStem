@@ -1,0 +1,132 @@
+package com.dyadyastem;
+
+import static org.hamcrest.Matchers.contains;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.net.URI;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.dyadyastem.dao.UserDao;
+import com.dyadyastem.domain.User;
+import com.dyadyastem.queue.CeleryTaskQueue;
+import com.dyadyastem.security.TokenService;
+import com.dyadyastem.storage.StorageService;
+
+@AutoConfigureMockMvc
+class ProjectDetailsTest extends PostgresTest {
+
+    @MockitoBean
+    StorageService storage;
+    @MockitoBean
+    CeleryTaskQueue queue;
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    UserDao users;
+    @Autowired
+    TokenService tokens;
+
+    UUID userId;
+    String token;
+
+    @BeforeEach
+    void newUser() {
+        userId = newUserId();
+        token = tokens.issue(userId);
+    }
+
+    @Test
+    void getReturnsReadyProjectWithTracksInStemOrder() throws Exception {
+        UUID id = insertProject(userId, "ready", null);
+        jdbc.update("update projects set song_title = 'Песня', model = 'htdemucs_6s', duration_sec = 193 where id = ?", id);
+        for (String stem : new String[] {"piano", "other", "vocals", "guitar", "bass", "drums"}) {
+            insertTrack(id, stem);
+        }
+        when(storage.presignGet(anyString()))
+                .thenAnswer(inv -> URI.create("http://localhost:3900/dyadyastem/" + inv.getArgument(0)).toURL());
+
+        perform(get("/projects/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Проект"))
+                .andExpect(jsonPath("$.song_title").value("Песня"))
+                .andExpect(jsonPath("$.status").value("ready"))
+                .andExpect(jsonPath("$.model").value("htdemucs_6s"))
+                .andExpect(jsonPath("$.duration_sec").value(193))
+                .andExpect(jsonPath("$.tracks[*].stem_type")
+                        .value(contains("vocals", "drums", "bass", "other", "guitar", "piano")))
+                .andExpect(jsonPath("$.tracks[0].id").isString())
+                .andExpect(jsonPath("$.tracks[0].url")
+                        .value("http://localhost:3900/dyadyastem/stems/" + id + "/vocals.mp3"));
+    }
+
+    @Test
+    void getReturnsEmptyTracksUntilReady() throws Exception {
+        UUID id = insertProject(userId, "processing", null);
+        insertTrack(id, "vocals");
+
+        perform(get("/projects/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("processing"))
+                .andExpect(jsonPath("$.song_title").isEmpty())
+                .andExpect(jsonPath("$.duration_sec").isEmpty())
+                .andExpect(jsonPath("$.tracks").isEmpty());
+        verify(storage, never()).presignGet(anyString());
+    }
+
+    @Test
+    void getReturns404ForForeignOrMissingProject() throws Exception {
+        UUID foreign = insertProject(newUserId(), "ready", null);
+
+        perform(get("/projects/{id}", foreign))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("not_found"));
+        perform(get("/projects/{id}", UUID.randomUUID())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void requiresToken() throws Exception {
+        UUID id = insertProject(userId, "ready", null);
+        mvc.perform(get("/projects/{id}", id)).andExpect(status().isUnauthorized());
+    }
+
+    ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header("Authorization", "Bearer " + token));
+    }
+
+    UUID newUserId() {
+        return users.insert(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
+    }
+
+    UUID insertProject(UUID owner, String status, String error) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("insert into projects (id, user_id, name, status, model, error_message, source_file_key) "
+                + "values (?, ?, 'Проект', ?, 'htdemucs', ?, ?)", id, owner, status, error, "sources/" + id + ".mp3");
+        jdbc.update("insert into project_states (project_id) values (?)", id);
+        return id;
+    }
+
+    void insertTrack(UUID projectId, String stem) {
+        jdbc.update("insert into tracks (id, project_id, stem_type, file_key) values (?, ?, ?, ?)",
+                UUID.randomUUID(), projectId, stem, "stems/" + projectId + "/" + stem + ".mp3");
+    }
+}
