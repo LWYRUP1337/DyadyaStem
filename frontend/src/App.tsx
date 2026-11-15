@@ -3,6 +3,7 @@ import AuthPage from './pages/Auth/AuthPage'
 import DashboardPage from './pages/Dashboard/DashboardPage'
 import { RequireAuth, GuestOnly } from './components/common/RequireAuth'
 
+
 export default function App() {
   return (
     <BrowserRouter>
