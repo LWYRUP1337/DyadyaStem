@@ -1,5 +1,6 @@
 package com.dyadyastem.service;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -7,25 +8,102 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.dyadyastem.dao.FragmentDao;
 import com.dyadyastem.dao.ProjectDao;
 import com.dyadyastem.dao.ProjectStateDao;
+import com.dyadyastem.domain.Fragment;
 import com.dyadyastem.domain.ProjectState;
 import com.dyadyastem.web.dto.ProjectStateResponse;
+import com.dyadyastem.web.dto.StatePatchRequest;
 
 @Service
 public class StateService {
 
+    private static final double MIN_LOOP_SEC = 1.0;
+
     private final ProjectDao projects;
     private final ProjectStateDao states;
+    private final FragmentDao fragments;
 
-    public StateService(ProjectDao projects, ProjectStateDao states) {
+    public StateService(ProjectDao projects, ProjectStateDao states, FragmentDao fragments) {
         this.projects = projects;
         this.states = states;
+        this.fragments = fragments;
     }
 
     @Transactional(readOnly = true)
     public ProjectStateResponse get(UUID userId, UUID projectId) {
         return ProjectStateResponse.of(findState(userId, projectId));
+    }
+
+    @Transactional
+    public ProjectStateResponse patch(UUID userId, UUID projectId, StatePatchRequest request) {
+        if (request.getActiveFragmentId() == null) {
+            throw unprocessable("active_fragment_id: required");
+        }
+        ProjectState state = findState(userId, projectId);
+        Fragment fragment = request.getActiveFragmentId()
+                .map(id -> fragments.findByIdAndProjectId(id, projectId).orElseThrow(StateService::notFound))
+                .orElse(null);
+
+        if (fragment == null) {
+            writeDraft(state, request);
+        } else {
+            writeFragment(fragment, request);
+        }
+        state.setActiveFragment(fragment);
+        states.save(state);
+        return ProjectStateResponse.of(state);
+    }
+
+    private void writeDraft(ProjectState state, StatePatchRequest request) {
+        Double loopStart = merge(request.getLoopStart(), state.getLoopStart());
+        Double loopEnd = merge(request.getLoopEnd(), state.getLoopEnd());
+        if (loopStart != null || loopEnd != null) {
+            checkLoop(loopStart, loopEnd);
+        }
+        state.setMasterVolume(required(merge(request.getMasterVolume(), state.getMasterVolume()), "master_volume"));
+        state.setTempoRatio(required(merge(request.getTempoRatio(), state.getTempoRatio()), "tempo_ratio"));
+        state.setStemVolumes(merge(request.getStemVolumes(), state.getStemVolumes()));
+        state.setLoopStart(loopStart);
+        state.setLoopEnd(loopEnd);
+        state.setSpeedRampConfig(merge(request.getSpeedRampConfig(), state.getSpeedRampConfig()));
+    }
+
+    private void writeFragment(Fragment fragment, StatePatchRequest request) {
+        Double loopStart = merge(request.getLoopStart(), fragment.getLoopStart());
+        Double loopEnd = merge(request.getLoopEnd(), fragment.getLoopEnd());
+        checkLoop(loopStart, loopEnd);
+        fragment.setMasterVolume(required(merge(request.getMasterVolume(), fragment.getMasterVolume()), "master_volume"));
+        fragment.setTempoRatio(required(merge(request.getTempoRatio(), fragment.getTempoRatio()), "tempo_ratio"));
+        fragment.setStemVolumes(merge(request.getStemVolumes(), fragment.getStemVolumes()));
+        fragment.setLoopStart(loopStart);
+        fragment.setLoopEnd(loopEnd);
+        fragment.setSpeedRampConfig(merge(request.getSpeedRampConfig(), fragment.getSpeedRampConfig()));
+        fragment.touch();
+        fragments.save(fragment);
+    }
+
+    private static void checkLoop(Double loopStart, Double loopEnd) {
+        required(loopStart, "loop_start");
+        required(loopEnd, "loop_end");
+        if (loopStart < 0) {
+            throw unprocessable("loop_start: out_of_range");
+        }
+        if (loopEnd - loopStart < MIN_LOOP_SEC) {
+            throw unprocessable("loop_end: loop_too_short");
+        }
+    }
+
+    private static <T> T merge(Optional<T> field, T current) {
+        return field == null ? current : field.orElse(null);
+    }
+
+    private static <T> T required(T value, String field) {
+        if (value == null) {
+            throw unprocessable(field + ": required");
+        }
+        return value;
     }
 
     private ProjectState findState(UUID userId, UUID projectId) {
@@ -36,5 +114,9 @@ public class StateService {
 
     private static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "not_found");
+    }
+
+    private static ResponseStatusException unprocessable(String detail) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, detail);
     }
 }

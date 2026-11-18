@@ -1,15 +1,21 @@
 package com.dyadyastem;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -86,12 +92,184 @@ class StateTest extends PostgresTest {
     }
 
     @Test
+    void rule1RejectsPatchWithoutActiveFragmentId() throws Exception {
+        patchState("{\"tempo_ratio\": 1.2}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("active_fragment_id: required"));
+        assertThat(draft("tempo_ratio")).isEqualTo(1.0);
+    }
+
+    @Test
+    void rule2UpdatesOnlySentDraftFields() throws Exception {
+        jdbc.update("update project_states set master_volume = 0.5 where project_id = ?", projectId);
+
+        patchState("{\"active_fragment_id\": null, \"tempo_ratio\": 1.1}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_fragment_id").isEmpty())
+                .andExpect(jsonPath("$.tempo_ratio").value(1.1))
+                .andExpect(jsonPath("$.master_volume").value(0.5));
+        assertThat(draft("tempo_ratio")).isEqualTo(1.1);
+        assertThat(draft("master_volume")).isEqualTo(0.5);
+    }
+
+    @Test
+    void rule2ReplacesStemVolumesWhole() throws Exception {
+        patchState("{\"active_fragment_id\": null, \"stem_volumes\": {"
+                + "\"vocals\": {\"volume\": 0.8, \"muted\": false, \"solo\": false}, "
+                + "\"drums\": {\"volume\": 1.0, \"muted\": true, \"solo\": false}}}")
+                .andExpect(status().isOk());
+
+        patchState("{\"active_fragment_id\": null, \"stem_volumes\": {"
+                + "\"bass\": {\"volume\": 0.3, \"muted\": false, \"solo\": true}}}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stem_volumes.bass.volume").value(0.3))
+                .andExpect(jsonPath("$.stem_volumes.bass.solo").value(true))
+                .andExpect(jsonPath("$.stem_volumes.vocals").doesNotExist())
+                .andExpect(jsonPath("$.stem_volumes.drums").doesNotExist());
+    }
+
+    @Test
+    void rule2ExplicitNullClearsDraftLoop() throws Exception {
+        patchState("{\"active_fragment_id\": null, \"loop_start\": 10.5, \"loop_end\": 20}")
+                .andExpect(jsonPath("$.loop_start").value(10.5))
+                .andExpect(jsonPath("$.loop_end").value(20.0));
+
+        patchState("{\"active_fragment_id\": null, \"loop_start\": null, \"loop_end\": null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loop_start").isEmpty())
+                .andExpect(jsonPath("$.loop_end").isEmpty());
+        assertThat(draft("loop_start")).isNull();
+    }
+
+    @Test
+    void rule3WritesToActiveFragmentAndKeepsDraft() throws Exception {
+        UUID fragmentId = insertFragment(projectId);
+
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\", \"tempo_ratio\": 0.95, \"loop_start\": 80}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_fragment_id").value(fragmentId.toString()))
+                .andExpect(jsonPath("$.tempo_ratio").value(0.95))
+                .andExpect(jsonPath("$.loop_start").value(80.0))
+                .andExpect(jsonPath("$.loop_end").value(110.0))
+                .andExpect(jsonPath("$.master_volume").value(0.9));
+
+        Map<String, Object> fragment = fragment(fragmentId);
+        assertThat(fragment.get("tempo_ratio")).isEqualTo(0.95);
+        assertThat(fragment.get("best_tempo_ratio")).isEqualTo(0.95);
+        assertThat(fragment.get("practice_count")).isEqualTo(1);
+        assertThat(lastPracticed(fragmentId)).isAfter(Instant.parse("2026-10-01T00:00:00Z"));
+        assertThat(draft("tempo_ratio")).isEqualTo(1.0);
+        assertThat(draft("loop_start")).isNull();
+        assertThat(activeFragment()).isEqualTo(fragmentId);
+    }
+
+    @Test
+    void rule3KeepsBestTempoAsMaximum() throws Exception {
+        UUID fragmentId = insertFragment(projectId);
+
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\", \"tempo_ratio\": 1.2}").andExpect(status().isOk());
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\", \"tempo_ratio\": 0.8}").andExpect(status().isOk());
+
+        assertThat(fragment(fragmentId).get("tempo_ratio")).isEqualTo(0.8);
+        assertThat(fragment(fragmentId).get("best_tempo_ratio")).isEqualTo(1.2);
+    }
+
+    @Test
+    void patchReturns404ForFragmentOfAnotherProject() throws Exception {
+        UUID otherProject = insertProject(userId);
+        UUID foreignFragment = insertFragment(otherProject);
+
+        patchState("{\"active_fragment_id\": \"" + foreignFragment + "\", \"tempo_ratio\": 1.1}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("not_found"));
+        assertThat(fragment(foreignFragment).get("tempo_ratio")).isEqualTo(0.85);
+    }
+
+    @Test
+    void patchReturns404ForForeignProject() throws Exception {
+        UUID foreign = insertProject(newUserId());
+
+        perform(patch("/projects/{id}/state", foreign).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active_fragment_id\": null}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void patchValidatesLimits() throws Exception {
+        patchState("{\"active_fragment_id\": null, \"loop_start\": 10, \"loop_end\": 10.5}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("loop_end: loop_too_short"));
+        patchState("{\"active_fragment_id\": null, \"loop_start\": -1, \"loop_end\": 5}")
+                .andExpect(jsonPath("$.detail").value("loop_start: out_of_range"));
+        patchState("{\"active_fragment_id\": null, \"loop_start\": 10}")
+                .andExpect(jsonPath("$.detail").value("loop_end: required"));
+        patchState("{\"active_fragment_id\": null, \"master_volume\": 1.5}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("master_volume: out_of_range"));
+        patchState("{\"active_fragment_id\": null, \"tempo_ratio\": 0}")
+                .andExpect(jsonPath("$.detail").value("tempo_ratio: out_of_range"));
+        patchState("{\"active_fragment_id\": null, \"speed_ramp_config\": "
+                + "{\"repeats_to_speedup\": 3, \"step_percent\": 30, \"max_percent\": 150}}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("speed_ramp_config.step_percent: out_of_range"));
+        assertThat(draft("loop_start")).isNull();
+        assertThat(draft("master_volume")).isEqualTo(1.0);
+    }
+
+    @Test
+    void patchRejectsClearingFragmentLoop() throws Exception {
+        UUID fragmentId = insertFragment(projectId);
+
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\", \"loop_start\": null}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("loop_start: required"));
+    }
+
+    @Test
+    void savedSpeedRampIsReturned() throws Exception {
+        patchState("{\"active_fragment_id\": null, \"speed_ramp_config\": "
+                + "{\"repeats_to_speedup\": 3, \"step_percent\": 5, \"max_percent\": 150}}")
+                .andExpect(status().isOk());
+
+        perform(get("/projects/{id}/state", projectId))
+                .andExpect(jsonPath("$.speed_ramp_config.repeats_to_speedup").value(3))
+                .andExpect(jsonPath("$.speed_ramp_config.step_percent").value(5))
+                .andExpect(jsonPath("$.speed_ramp_config.max_percent").value(150));
+    }
+
+    @Test
     void requiresToken() throws Exception {
         mvc.perform(get("/projects/{id}/state", projectId)).andExpect(status().isUnauthorized());
+        mvc.perform(patch("/projects/{id}/state", projectId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active_fragment_id\": null}"))
+                .andExpect(status().isUnauthorized());
     }
 
     ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request.header("Authorization", "Bearer " + token));
+    }
+
+    ResultActions patchState(String body) throws Exception {
+        return perform(patch("/projects/{id}/state", projectId).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    Object draft(String column) {
+        return jdbc.queryForObject("select " + column + " from project_states where project_id = ?", Object.class,
+                projectId);
+    }
+
+    UUID activeFragment() {
+        return jdbc.queryForObject("select active_fragment_id from project_states where project_id = ?", UUID.class,
+                projectId);
+    }
+
+    Map<String, Object> fragment(UUID id) {
+        return jdbc.queryForMap("select * from fragments where id = ?", id);
+    }
+
+    Instant lastPracticed(UUID fragmentId) {
+        return jdbc.queryForObject("select last_practiced_at from fragments where id = ?", Timestamp.class, fragmentId)
+                .toInstant();
     }
 
     UUID newUserId() {
