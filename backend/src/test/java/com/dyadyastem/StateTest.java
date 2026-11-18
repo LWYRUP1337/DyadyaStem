@@ -175,6 +175,65 @@ class StateTest extends PostgresTest {
     }
 
     @Test
+    void rule4OpeningFragmentMovesPointerAndCountsPractice() throws Exception {
+        UUID fragmentId = insertFragment(projectId);
+        jdbc.update("update project_states set tempo_ratio = 0.7 where project_id = ?", projectId);
+
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_fragment_id").value(fragmentId.toString()))
+                .andExpect(jsonPath("$.tempo_ratio").value(0.85))
+                .andExpect(jsonPath("$.loop_start").value(84.0));
+
+        Map<String, Object> fragment = fragment(fragmentId);
+        assertThat(fragment.get("practice_count")).isEqualTo(2);
+        assertThat(lastPracticed(fragmentId)).isAfter(Instant.parse("2026-10-01T00:00:00Z"));
+        assertThat(fragment.get("tempo_ratio")).isEqualTo(0.85);
+        assertThat(fragment.get("best_tempo_ratio")).isEqualTo(0.9);
+        assertThat(activeFragment()).isEqualTo(fragmentId);
+        assertThat(draft("tempo_ratio")).isEqualTo(0.7);
+    }
+
+    @Test
+    void rule4LeavingToDraftOverwritesNothing() throws Exception {
+        UUID fragmentId = insertFragment(projectId);
+        jdbc.update("update project_states set tempo_ratio = 0.7, active_fragment_id = ? where project_id = ?",
+                fragmentId, projectId);
+
+        patchState("{\"active_fragment_id\": null}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_fragment_id").isEmpty())
+                .andExpect(jsonPath("$.tempo_ratio").value(0.7))
+                .andExpect(jsonPath("$.loop_start").isEmpty());
+
+        assertThat(activeFragment()).isNull();
+        assertThat(draft("tempo_ratio")).isEqualTo(0.7);
+        assertThat(fragment(fragmentId).get("tempo_ratio")).isEqualTo(0.85);
+        assertThat(fragment(fragmentId).get("practice_count")).isEqualTo(1);
+    }
+
+    @Test
+    void rule4AutosaveDoesNotCountAsOpening() throws Exception {
+        UUID fragmentId = insertFragment(projectId);
+
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\"}").andExpect(status().isOk());
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\", \"tempo_ratio\": 0.9}").andExpect(status().isOk());
+        patchState("{\"active_fragment_id\": \"" + fragmentId + "\", \"master_volume\": 0.6}").andExpect(status().isOk());
+
+        assertThat(fragment(fragmentId).get("practice_count")).isEqualTo(2);
+    }
+
+    @Test
+    void rule4Returns404ForFragmentOfAnotherProject() throws Exception {
+        UUID foreignFragment = insertFragment(insertProject(userId));
+
+        patchState("{\"active_fragment_id\": \"" + foreignFragment + "\"}")
+                .andExpect(status().isNotFound());
+        assertThat(activeFragment()).isNull();
+        assertThat(fragment(foreignFragment).get("practice_count")).isEqualTo(1);
+    }
+
+    @Test
     void patchReturns404ForFragmentOfAnotherProject() throws Exception {
         UUID otherProject = insertProject(userId);
         UUID foreignFragment = insertFragment(otherProject);

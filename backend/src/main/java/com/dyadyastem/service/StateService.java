@@ -46,7 +46,9 @@ public class StateService {
                 .map(id -> fragments.findByIdAndProjectId(id, projectId).orElseThrow(StateService::notFound))
                 .orElse(null);
 
-        if (fragment == null) {
+        if (isContextSwitch(request)) {
+            openFragment(fragment);
+        } else if (fragment == null) {
             writeDraft(state, request);
         } else {
             writeFragment(fragment, request);
@@ -54,6 +56,13 @@ public class StateService {
         state.setActiveFragment(fragment);
         states.save(state);
         return ProjectStateResponse.of(state);
+    }
+
+    private void openFragment(Fragment fragment) {
+        if (fragment != null) {
+            fragment.open();
+            fragments.save(fragment);
+        }
     }
 
     private void writeDraft(ProjectState state, StatePatchRequest request) {
@@ -93,6 +102,15 @@ public class StateService {
         if (loopEnd - loopStart < MIN_LOOP_SEC) {
             throw unprocessable("loop_end: loop_too_short");
         }
+    }
+
+    private static boolean isContextSwitch(StatePatchRequest request) {
+        return request.getMasterVolume() == null
+                && request.getTempoRatio() == null
+                && request.getStemVolumes() == null
+                && request.getLoopStart() == null
+                && request.getLoopEnd() == null
+                && request.getSpeedRampConfig() == null;
     }
 
     private static <T> T merge(Optional<T> field, T current) {
