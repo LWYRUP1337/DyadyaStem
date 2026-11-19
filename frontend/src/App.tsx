@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import AuthPage from './pages/Auth/AuthPage'
 import DashboardPage from './pages/Dashboard/DashboardPage'
+import WorkspacePage from './pages/Workspace/WorkspacePage'
 import { RequireAuth, GuestOnly } from './components/common/RequireAuth'
 
 export default function App() {
@@ -13,7 +14,7 @@ export default function App() {
 
         <Route element={<RequireAuth />}>
           <Route path="/" element={<DashboardPage />} />
-          <Route path="/projects/:id" element={<h1>Рабочее пространство (делает Фронт 2)</h1>} />
+          <Route path="/projects/:id" element={<WorkspacePage />} />
         </Route>
       </Routes>
     </BrowserRouter>

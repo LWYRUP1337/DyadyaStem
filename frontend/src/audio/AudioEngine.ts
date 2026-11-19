@@ -3,12 +3,15 @@ export interface AudioTrackSource {
   url: string
 }
 
+const WAVEFORM_POINTS = 1000
+
 class AudioTrack {
   readonly id: string
 
   private readonly context: AudioContext
   private readonly gain: GainNode
   private buffer: AudioBuffer | null = null
+  private peaks: Float32Array = new Float32Array()
   private source: AudioBufferSourceNode | null = null
 
   volume = 1
@@ -30,6 +33,7 @@ class AudioTrack {
 
     const encodedAudio = await response.arrayBuffer()
     this.buffer = await this.context.decodeAudioData(encodedAudio)
+    this.peaks = this.calculatePeaks(this.buffer)
   }
 
   start(when: number, offset: number): void {
@@ -58,9 +62,43 @@ class AudioTrack {
     return this.buffer?.duration ?? 0
   }
 
+  get waveformPeaks(): Float32Array {
+    return this.peaks
+  }
+
   destroy(): void {
     this.stop()
     this.gain.disconnect()
+  }
+
+  private calculatePeaks(buffer: AudioBuffer): Float32Array {
+    const peakCount = Math.min(WAVEFORM_POINTS, buffer.length)
+    const peaks = new Float32Array(peakCount)
+    let largestPeak = 0
+
+    for (let peakIndex = 0; peakIndex < peakCount; peakIndex += 1) {
+      const start = Math.floor((peakIndex * buffer.length) / peakCount)
+      const end = Math.floor(((peakIndex + 1) * buffer.length) / peakCount)
+      let peak = 0
+
+      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+        const samples = buffer.getChannelData(channel)
+        for (let sample = start; sample < end; sample += 1) {
+          peak = Math.max(peak, Math.abs(samples[sample]))
+        }
+      }
+
+      peaks[peakIndex] = peak
+      largestPeak = Math.max(largestPeak, peak)
+    }
+
+    if (largestPeak > 0) {
+      for (let index = 0; index < peaks.length; index += 1) {
+        peaks[index] /= largestPeak
+      }
+    }
+
+    return peaks
   }
 }
 
@@ -139,6 +177,10 @@ export class AudioEngine {
     }
 
     return position
+  }
+
+  getPeaks(id: string): Float32Array {
+    return this.getTrack(id).waveformPeaks
   }
 
   setMasterVolume(volume: number): void {
