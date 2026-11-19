@@ -180,7 +180,11 @@ export class AudioEngine {
   }
 
   getPeaks(id: string): Float32Array {
-    return this.getTrack(id).waveformPeaks
+    const track = this.getTrack(id)
+    const visiblePeaks = Math.ceil(
+      (this.duration / track.duration) * track.waveformPeaks.length,
+    )
+    return track.waveformPeaks.subarray(0, visiblePeaks)
   }
 
   setMasterVolume(volume: number): void {
