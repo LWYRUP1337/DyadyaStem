@@ -36,6 +36,11 @@ export default function AuthPage() {
         setStep(exists ? 'login' : 'register')
       } else {
         const cleanEmail = email.trim().toLowerCase()
+        if (step === 'register' && password.length < 8) {
+          setError('Пароль должен быть не короче 8 символов')
+          setLoading(false)
+          return
+        }
         const res =
           step === 'login'
             ? await login(cleanEmail, password)
@@ -91,14 +96,17 @@ export default function AuthPage() {
           )}
 
           {step === 'register' && (
-            <input
-              className="auth__input"
-              type="password"
-              placeholder="Повторите пароль"
-              value={passwordConfirm}
-              onChange={(e) => setPasswordConfirm(e.target.value)}
-              required
-            />
+            <>
+              <input
+                className="auth__input"
+                type="password"
+                placeholder="Повторите пароль"
+                value={passwordConfirm}
+                onChange={(e) => setPasswordConfirm(e.target.value)}
+                required
+              />
+              <p className="auth__hint">От 8 символов</p>
+            </>
           )}
 
           {error && <p className="auth__error">{error}</p>}

@@ -7,6 +7,11 @@ import './CreateProject.css'
 const MAX_SIZE_MB = 25
 const MAX_DURATION_SEC = 600
 
+const MODEL_HINTS: Record<ProjectModel, string> = {
+  htdemucs: '4 дорожки: вокал, барабаны, бас, другое',
+  htdemucs_6s: '6 дорожек: ещё гитара и пианино. Обработка дольше',
+}
+
 function getDuration(file: File): Promise<number | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file)
@@ -127,6 +132,7 @@ export default function CreateProject({ onCreated }: { onCreated: () => void }) 
           />
         </div>
 
+        
         <div className="create__row">
           <label className="create__label">Выбор модели</label>
           <div className="create__models">
@@ -134,6 +140,7 @@ export default function CreateProject({ onCreated }: { onCreated: () => void }) 
               <button
                 key={m}
                 type="button"
+                title={MODEL_HINTS[m]}
                 className={`create__model ${model === m ? 'create__model--active' : ''}`}
                 onClick={() => setModel(m)}
               >
