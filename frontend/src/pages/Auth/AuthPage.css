@@ -113,3 +113,9 @@
   font-weight: 200;
   cursor: pointer;
 }
+.auth__hint {
+  margin: -20px 0 0;
+  font-size: 14px;
+  font-weight: 200;
+  color: var(--color-placeholder);
+}
