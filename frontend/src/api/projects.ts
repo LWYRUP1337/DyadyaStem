@@ -26,8 +26,9 @@ export async function getProject(id: string): Promise<ProjectDetail> {
     await wait()
     const p = mockProjects.find((x) => x.id === id)
     if (!p) throw new Error('not found')
+    const model: ProjectModel = p.model ?? 'htdemucs'
     const stems: StemType[] =
-      p.model === 'htdemucs_6s'
+      model === 'htdemucs_6s'
         ? ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano']
         : ['vocals', 'drums', 'bass', 'other']
     return {
@@ -35,7 +36,7 @@ export async function getProject(id: string): Promise<ProjectDetail> {
       name: p.name,
       song_title: null,
       status: p.status,
-      model: p.model,
+      model,
       duration_sec: p.duration_sec,
       // тестовые стемы кладёт Фронт 2 в frontend/public/mock-stems/ (mp3 в git не коммитим)
       tracks:

@@ -57,7 +57,7 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
         )}
 
         <div className="card__footer">
-          <span className="card__badge">{stemsLabel(project.model)}</span>
+          {project.model && <span className="card__badge">{stemsLabel(project.model)}</span>}
           <div className="card__actions">
             {status === 'error' && (
               <button
