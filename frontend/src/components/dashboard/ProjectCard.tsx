@@ -12,6 +12,15 @@ function stemsLabel(model: ProjectListItem['model']): string {
   return model === 'htdemucs_6s' ? '6 стемов' : '4 стема'
 }
 
+function formatCreated(iso: string): string {
+  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (min < 1) return 'Только что'
+  if (min < 60) return `${min} мин назад`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `${h} ч назад`
+  return new Date(iso).toLocaleDateString('ru-RU')
+}
+
 interface Props {
   project: ProjectListItem
   onOpen: (id: string) => void
@@ -82,7 +91,7 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
         </div>
       </div>
 
-      <p className="card__date">Только что</p>
+      <p className="card__date">{formatCreated(project.created_at)}</p>
     </article>
   )
 }
