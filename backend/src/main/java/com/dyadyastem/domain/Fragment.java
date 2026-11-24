@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -61,7 +60,6 @@ public class Fragment {
     @Column(name = "last_practiced_at", nullable = false)
     private Instant lastPracticedAt;
 
-    @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -80,7 +78,8 @@ public class Fragment {
         this.practiceCount = 1;
         this.stemVolumes = stemVolumes;
         this.speedRampConfig = speedRampConfig;
-        this.lastPracticedAt = Instant.now();
+        this.createdAt = Instant.now();
+        this.lastPracticedAt = createdAt;
     }
 
     public UUID getId() {

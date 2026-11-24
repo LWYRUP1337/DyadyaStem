@@ -1,8 +1,10 @@
 package com.dyadyastem;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -302,6 +304,70 @@ class StateTest extends PostgresTest {
         mvc.perform(patch("/projects/{id}/state", projectId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"active_fragment_id\": null}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void fragmentCrudPreservesSnapshotAndDatabaseClearsActivePointer() throws Exception {
+        UUID older = insertFragment(projectId);
+        String collection = "/projects/{id}/fragments";
+        String item = collection + "/{fragment_id}";
+        perform(post(collection, projectId).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"Chorus","loop_start":3,"loop_end":4,"master_volume":0.8,"tempo_ratio":0.75,
+                 "speed_ramp_config":{"repeats_to_speedup":1,"step_percent":25,"max_percent":150}}
+                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.project_id").value(projectId.toString()))
+                .andExpect(jsonPath("$.best_tempo_ratio").value(0.75))
+                .andExpect(jsonPath("$.practice_count").value(1))
+                .andExpect(jsonPath("$.created_at").isNotEmpty())
+                .andExpect(jsonPath("$.speed_ramp_config.step_percent").value(25));
+        assertThat(activeFragment()).isNull();
+        UUID created = jdbc.queryForObject("select id from fragments where project_id = ? and name = 'Chorus'",
+                UUID.class, projectId);
+        perform(get(collection, projectId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fragments[0].id").value(created.toString()))
+                .andExpect(jsonPath("$.fragments[1].id").value(older.toString()))
+                .andExpect(jsonPath("$.fragments[0].practice_count").doesNotExist());
+        perform(get(item, projectId, created))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.practice_count").value(1));
+        patchState("{\"active_fragment_id\":\"" + created + "\"}").andExpect(status().isOk());
+        Instant practiced = lastPracticed(created);
+        perform(patch(item, projectId, created).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Bridge\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Bridge"))
+                .andExpect(jsonPath("$.practice_count").value(2));
+        assertThat(lastPracticed(created)).isEqualTo(practiced);
+        perform(delete(item, projectId, created)).andExpect(status().isNoContent());
+        assertThat(activeFragment()).isNull();
+        perform(get(item, projectId, created)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void fragmentCrudRejectsInvalidInputAndForeignResources() throws Exception {
+        String collection = "/projects/{id}/fragments";
+        String item = collection + "/{fragment_id}";
+        String invalid = """
+                {"name":"Chorus","loop_start":3,"loop_end":3.5,"master_volume":1,"tempo_ratio":1}
+                """;
+        perform(post(collection, projectId).contentType(MediaType.APPLICATION_JSON).content(invalid))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("loop_end: loop_too_short"));
+        String invalidRamp = """
+                {"name":"Chorus","loop_start":3,"loop_end":4,"master_volume":1,"tempo_ratio":1,
+                 "speed_ramp_config":{"repeats_to_speedup":11,"step_percent":5,"max_percent":150}}
+                """;
+        perform(post(collection, projectId).contentType(MediaType.APPLICATION_JSON).content(invalidRamp))
+                .andExpect(status().isUnprocessableContent());
+        UUID fragment = insertFragment(projectId);
+        perform(patch(item, projectId, fragment).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"   \"}"))
+                .andExpect(status().isUnprocessableContent());
+        UUID foreignProject = insertProject(newUserId());
+        perform(get(collection, foreignProject)).andExpect(status().isNotFound());
+        perform(delete(item, projectId, insertFragment(foreignProject))).andExpect(status().isNotFound());
     }
 
     ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {

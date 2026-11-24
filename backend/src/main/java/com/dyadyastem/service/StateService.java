@@ -93,11 +93,14 @@ public class StateService {
         fragments.save(fragment);
     }
 
-    private static void checkLoop(Double loopStart, Double loopEnd) {
+    static void checkLoop(Double loopStart, Double loopEnd) {
         required(loopStart, "loop_start");
         required(loopEnd, "loop_end");
-        if (loopStart < 0) {
+        if (!Double.isFinite(loopStart) || loopStart < 0) {
             throw unprocessable("loop_start: out_of_range");
+        }
+        if (!Double.isFinite(loopEnd)) {
+            throw unprocessable("loop_end: out_of_range");
         }
         if (loopEnd - loopStart < MIN_LOOP_SEC) {
             throw unprocessable("loop_end: loop_too_short");
