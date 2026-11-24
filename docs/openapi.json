@@ -202,10 +202,72 @@
         "security" : [ ]
       }
     },
+    "/projects/{id}/state" : {
+      "get" : {
+        "tags" : [ "state" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectStateResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "state" ],
+        "operationId" : "patch",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatePatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectStateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{id}" : {
       "get" : {
         "tags" : [ "projects" ],
-        "operationId" : "get",
+        "operationId" : "get_1",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -374,6 +436,111 @@
         "properties" : {
           "exists" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "SpeedRampConfig" : {
+        "properties" : {
+          "repeats_to_speedup" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 1
+          },
+          "step_percent" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 25,
+            "minimum" : 2
+          },
+          "max_percent" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 150,
+            "minimum" : 100
+          }
+        }
+      },
+      "StatePatchRequest" : {
+        "properties" : {
+          "active_fragment_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "master_volume" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0
+          },
+          "tempo_ratio" : {
+            "type" : "number",
+            "format" : "double",
+            "minimum" : 0
+          },
+          "stem_volumes" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/StemMix"
+            }
+          },
+          "loop_start" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "loop_end" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "speed_ramp_config" : {
+            "$ref" : "#/components/schemas/SpeedRampConfig"
+          }
+        }
+      },
+      "StemMix" : {
+        "properties" : {
+          "volume" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "muted" : {
+            "type" : "boolean"
+          },
+          "solo" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ProjectStateResponse" : {
+        "properties" : {
+          "active_fragment_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "master_volume" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "tempo_ratio" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "stem_volumes" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/StemMix"
+            }
+          },
+          "loop_start" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "loop_end" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "speed_ramp_config" : {
+            "$ref" : "#/components/schemas/SpeedRampConfig"
           }
         }
       },
