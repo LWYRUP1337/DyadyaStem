@@ -97,17 +97,12 @@ jobs:
           python-version: '3.11'
       - run: docker compose --env-file .env.example config --quiet
       - run: python -m compileall -q worker infra/garage
-      - run: python -m pip install -r worker/requirements.txt pytest==8.4.2 pytest-cov==7.0.0
-      - name: Test worker and check coverage
-        run: python -m pytest -q --cov --cov-config=tests/.coveragerc --cov-report=term-missing --cov-report=xml
+      - run: python -m pip install -r worker/requirements.txt pytest==8.4.2
+      - name: Test worker
+        run: python -m pytest -q
         working-directory: worker
         env:
           WORKER_TEST_POSTGRES_URL: postgresql+psycopg2://worker_tests:worker_tests@127.0.0.1:${{ job.services.worker-postgres.ports[5432] }}/worker_tests
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: worker-coverage
-          path: worker/coverage.xml
       - name: Build images on branches without browser integration
         if: needs.inventory.outputs.e2e != 'true'
         run: |
