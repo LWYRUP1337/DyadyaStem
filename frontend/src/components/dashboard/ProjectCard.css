@@ -1,0 +1,121 @@
+.card {
+  text-align: center;
+}
+
+.card__body {
+  height: 156px;
+  padding: 18px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card);
+  border: var(--border-card);
+  border-radius: var(--radius-card);
+}
+
+.card__body--clickable {
+  cursor: pointer;
+}
+
+.card__body--clickable:hover {
+  border-color: rgba(115, 251, 197, 0.35);
+}
+
+.card__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card__meta {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 200;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.card__state {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.card__state--error {
+  color: var(--color-error);
+}
+
+.card__progress {
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+/* процентов от бэка нет, поэтому бегущая полоска */
+.card__progress-bar {
+  width: 40%;
+  height: 100%;
+  background: var(--color-accent);
+  animation: card-run 1.4s ease-in-out infinite;
+}
+
+@keyframes card-run {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+.card__footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card__badge {
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.card__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.card__icon {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.card__icon:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.card__icon--play {
+  border: none;
+  color: var(--color-accent);
+  font-size: 18px;
+}
+
+.card__date {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 200;
+  color: rgba(255, 255, 255, 0.4);
+}

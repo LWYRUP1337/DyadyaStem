@@ -1,0 +1,47 @@
+.header {
+  height: 73px;
+  display: flex;
+  align-items: center;
+  padding: 0 40px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.header__user {
+  position: relative;
+}
+
+.header__email {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  color: var(--color-text-soft);
+  font-family: var(--font-main);
+  font-size: 16px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.header__badge {
+  width: 18px;
+  height: 18px;
+}
+
+.header__logout {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  padding: 10px 24px;
+  background: var(--color-card);
+  border: var(--border-card);
+  border-radius: 14px;
+  color: var(--color-text);
+  font-family: var(--font-main);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.header__logout:hover {
+  border-color: var(--color-accent);
+}
