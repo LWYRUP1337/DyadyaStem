@@ -95,7 +95,7 @@ jobs:
   e2e:
     needs: [inventory, backend, frontend, infrastructure]
     if: needs.inventory.outputs.e2e == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
