@@ -1,0 +1,182 @@
+package com.dyadyastem.service;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.dyadyastem.config.AppProperties;
+import com.dyadyastem.dao.ProjectDao;
+import com.dyadyastem.dao.ProjectStateDao;
+import com.dyadyastem.dao.TrackDao;
+import com.dyadyastem.dao.UserDao;
+import com.dyadyastem.domain.Project;
+import com.dyadyastem.domain.ProjectState;
+import com.dyadyastem.domain.ProjectStatus;
+import com.dyadyastem.domain.SeparationModel;
+import com.dyadyastem.domain.Track;
+import com.dyadyastem.domain.User;
+import com.dyadyastem.storage.StorageService;
+import com.dyadyastem.web.dto.ProjectCreatedResponse;
+import com.dyadyastem.web.dto.ProjectDetails;
+import com.dyadyastem.web.dto.ProjectStatusResponse;
+import com.dyadyastem.web.dto.ProjectSummary;
+import com.dyadyastem.web.dto.TrackResponse;
+
+@Service
+public class ProjectService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
+
+    private final ProjectDao projects;
+    private final ProjectStateDao states;
+    private final TrackDao tracks;
+    private final UserDao users;
+    private final StorageService storage;
+    private final Mp3Inspector mp3;
+    private final ApplicationEventPublisher events;
+    private final TransactionTemplate tx;
+    private final AppProperties.Limits limits;
+
+    public ProjectService(ProjectDao projects, ProjectStateDao states, TrackDao tracks, UserDao users,
+            StorageService storage, Mp3Inspector mp3, ApplicationEventPublisher events, TransactionTemplate tx,
+            AppProperties properties) {
+        this.projects = projects;
+        this.states = states;
+        this.tracks = tracks;
+        this.users = users;
+        this.storage = storage;
+        this.mp3 = mp3;
+        this.events = events;
+        this.tx = tx;
+        this.limits = properties.limits();
+    }
+
+    public ProjectCreatedResponse create(UUID userId, String name, String songTitle, SeparationModel model,
+            MultipartFile file) {
+        if (file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_mp3");
+        }
+        if (file.getSize() > limits.maxUploadMb() * 1024L * 1024L) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "file_too_large");
+        }
+        Path temp = null;
+        try {
+            temp = Files.createTempFile("upload-", ".mp3");
+            file.transferTo(temp);
+            mp3.check(temp);
+            Path source = temp;
+            return tx.execute(status -> createInTransaction(userId, name.strip(), blankToNull(songTitle), model, source));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            deleteQuietly(temp);
+        }
+    }
+
+    private ProjectCreatedResponse createInTransaction(UUID userId, String name, String songTitle,
+            SeparationModel model, Path source) {
+        User user = users.lockById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
+        if (projects.countByUserIdAndStatus(userId, ProjectStatus.PROCESSING) >= limits.maxProcessingProjects()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "too_many_processing");
+        }
+
+        Project project = projects.save(new Project(user, name, songTitle, model));
+        states.save(new ProjectState(project));
+
+        String key = StorageService.sourceKey(project.getId());
+        try (InputStream content = Files.newInputStream(source)) {
+            storage.putMp3(key, content, Files.size(source));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        project.setSourceFileKey(key);
+        projects.save(project);
+
+        events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
+        return new ProjectCreatedResponse(project.getId(), project.getStatus());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProjectSummary> list(UUID userId) {
+        return projects.findByUserIdNewestFirst(userId).stream().map(ProjectSummary::of).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectDetails get(UUID userId, UUID projectId) {
+        Project project = findOwned(userId, projectId);
+        List<TrackResponse> trackList = project.getStatus() == ProjectStatus.READY
+                ? tracks.findByProjectId(project.getId()).stream()
+                        .sorted(Comparator.comparing(Track::getStemType))
+                        .map(this::toResponse)
+                        .toList()
+                : List.of();
+        return ProjectDetails.of(project, trackList);
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectStatusResponse status(UUID userId, UUID projectId) {
+        return ProjectStatusResponse.of(findOwned(userId, projectId));
+    }
+
+    @Transactional
+    public ProjectCreatedResponse retry(UUID userId, UUID projectId) {
+        Project project = findOwned(userId, projectId);
+        if (project.getStatus() != ProjectStatus.ERROR) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "not_in_error");
+        }
+        project.setStatus(ProjectStatus.PROCESSING);
+        project.setErrorMessage(null);
+        projects.save(project);
+        events.publishEvent(new ProjectRetriedEvent(project.getId()));
+        return new ProjectCreatedResponse(project.getId(), project.getStatus());
+    }
+
+    public void delete(UUID userId, UUID projectId) {
+        tx.executeWithoutResult(status -> projects.deleteById(findOwned(userId, projectId).getId()));
+        try {
+            storage.delete(StorageService.sourceKey(projectId));
+            storage.deletePrefix(StorageService.stemsPrefix(projectId));
+        } catch (RuntimeException e) {
+            log.warn("Failed to delete files of project {}", projectId, e);
+        }
+    }
+
+    private TrackResponse toResponse(Track track) {
+        return new TrackResponse(track.getId(), track.getStemType(), storage.presignGet(track.getFileKey()).toString());
+    }
+
+    private Project findOwned(UUID userId, UUID projectId) {
+        return projects.findByIdAndUserId(projectId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "not_found"));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private static void deleteQuietly(Path file) {
+        if (file == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException ignored) {
+        }
+    }
+}

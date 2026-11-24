@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 public record SpeedRampConfig(
-        @JsonProperty("repeats_to_speedup") @Min(1) @Max(10) int repeatsToSpeedup,
-        @JsonProperty("step_percent") @Min(2) @Max(25) int stepPercent,
-        @JsonProperty("max_percent") @Min(100) @Max(150) int maxPercent) {
+        @JsonProperty("repeats_to_speedup") @Min(value = 1, message = "out_of_range") @Max(value = 10, message = "out_of_range") int repeatsToSpeedup,
+        @JsonProperty("step_percent") @Min(value = 2, message = "out_of_range") @Max(value = 25, message = "out_of_range") int stepPercent,
+        @JsonProperty("max_percent") @Min(value = 100, message = "out_of_range") @Max(value = 150, message = "out_of_range") int maxPercent) {
 }

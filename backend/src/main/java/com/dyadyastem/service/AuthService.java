@@ -1,0 +1,88 @@
+package com.dyadyastem.service;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.dyadyastem.dao.UserDao;
+import com.dyadyastem.domain.User;
+import com.dyadyastem.security.TokenService;
+import com.dyadyastem.web.dto.AuthResponse;
+import com.dyadyastem.web.dto.LoginRequest;
+import com.dyadyastem.web.dto.RegisterRequest;
+import com.dyadyastem.web.dto.UserResponse;
+
+@Service
+public class AuthService {
+
+    private static final int BCRYPT_MAX_BYTES = 72;
+
+    private final UserDao users;
+    private final PasswordEncoder passwords;
+    private final TokenService tokens;
+
+    public AuthService(UserDao users, PasswordEncoder passwords, TokenService tokens) {
+        this.users = users;
+        this.passwords = passwords;
+        this.tokens = tokens;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean exists(String email) {
+        return users.existsByEmail(email);
+    }
+
+    @Transactional
+    public AuthResponse register(RegisterRequest request) {
+        if (!request.password().equals(request.passwordConfirm())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "password_confirm: passwords_mismatch");
+        }
+        if (tooLongForBcrypt(request.password())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "password: weak_password");
+        }
+        if (users.existsByEmail(request.email())) {
+            throw emailTaken();
+        }
+        User user;
+        try {
+            user = users.insert(new User(request.email(), passwords.encode(request.password())));
+        } catch (DuplicateKeyException e) {
+            throw emailTaken();
+        }
+        return response(user);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse login(LoginRequest request) {
+        User user = users.findByEmail(request.email())
+                .filter(u -> !tooLongForBcrypt(request.password()))
+                .filter(u -> passwords.matches(request.password(), u.getPasswordHash()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid_credentials"));
+        return response(user);
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse me(UUID userId) {
+        return users.findById(userId)
+                .map(UserResponse::of)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
+    }
+
+    private AuthResponse response(User user) {
+        return new AuthResponse(tokens.issue(user.getId()), UserResponse.of(user));
+    }
+
+    private static boolean tooLongForBcrypt(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES;
+    }
+
+    private static ResponseStatusException emailTaken() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "email_taken");
+    }
+}

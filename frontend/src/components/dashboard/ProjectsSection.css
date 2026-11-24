@@ -1,0 +1,72 @@
+.projects {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 80px 40px 120px;
+}
+
+.projects__top {
+  display: flex;
+  align-items: center;
+  gap: 48px;
+  margin-bottom: 56px;
+}
+
+.projects__title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.projects__search {
+  flex: 1;
+  height: 50px;
+  padding: 0 24px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  color: var(--color-text);
+  font-family: var(--font-main);
+  font-size: 20px;
+  font-weight: 200;
+  outline: none;
+}
+
+.projects__search::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.projects__search:focus {
+  border-color: var(--color-accent);
+}
+
+.projects__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 32px 40px;
+}
+
+.projects__message {
+  margin: 0 0 24px;
+  font-weight: 200;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.projects__message--error {
+  color: var(--color-error);
+}
+
+
+.projects__toast {
+  position: fixed;
+  right: 32px;
+  bottom: 32px;
+  max-width: 340px;
+  padding: 16px 24px;
+  background: var(--color-card);
+  border: 1px solid var(--color-accent);
+  border-radius: 14px;
+  font-size: 15px;
+  cursor: pointer;
+  z-index: 10;
+}
