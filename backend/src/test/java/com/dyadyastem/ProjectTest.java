@@ -103,6 +103,7 @@ class ProjectTest extends PostgresTest {
     void listReturnsOnlyOwnProjectsNewestFirst() throws Exception {
         UUID older = insertProject(userId, "Старый", "error", "Трек длиннее 10 минут", "2026-10-09T12:00:00Z");
         UUID newer = insertProject(userId, "Новый", "ready", null, "2026-10-10T18:30:00Z");
+        jdbc.update("update projects set model = 'htdemucs_6s' where id = ?", newer);
         UUID otherUser = users.insert(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
         insertProject(otherUser, "Чужой", "ready", null, "2026-10-11T00:00:00Z");
 
@@ -111,10 +112,12 @@ class ProjectTest extends PostgresTest {
                 .andExpect(jsonPath("$.projects.length()").value(2))
                 .andExpect(jsonPath("$.projects[0].id").value(newer.toString()))
                 .andExpect(jsonPath("$.projects[0].status").value("ready"))
+                .andExpect(jsonPath("$.projects[0].model").value("htdemucs_6s"))
                 .andExpect(jsonPath("$.projects[0].duration_sec").value(193))
                 .andExpect(jsonPath("$.projects[0].error_message").isEmpty())
                 .andExpect(jsonPath("$.projects[0].created_at").value("2026-10-10T18:30:00Z"))
                 .andExpect(jsonPath("$.projects[1].id").value(older.toString()))
+                .andExpect(jsonPath("$.projects[1].model").value("htdemucs"))
                 .andExpect(jsonPath("$.projects[1].error_message").value("Трек длиннее 10 минут"));
     }
 

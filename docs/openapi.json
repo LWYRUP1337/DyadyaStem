@@ -1136,6 +1136,10 @@
             "type" : "string",
             "enum" : [ "processing", "ready", "error" ]
           },
+          "model" : {
+            "type" : "string",
+            "enum" : [ "htdemucs", "htdemucs_6s" ]
+          },
           "duration_sec" : {
             "type" : "integer",
             "format" : "int32"

@@ -169,8 +169,8 @@
 ```json
 {
   "projects": [
-    { "id": "...", "name": "Название проекта", "status": "ready", "duration_sec": 193, "error_message": null, "created_at": "2026-10-10T18:30:00Z" },
-    { "id": "...", "name": "Другой проект", "status": "error", "duration_sec": null, "error_message": "Трек длиннее 10 минут", "created_at": "2026-10-09T12:00:00Z" }
+    { "id": "...", "name": "Название проекта", "status": "ready", "model": "htdemucs", "duration_sec": 193, "error_message": null, "created_at": "2026-10-10T18:30:00Z" },
+    { "id": "...", "name": "Другой проект", "status": "error", "model": "htdemucs_6s", "duration_sec": null, "error_message": "Трек длиннее 10 минут", "created_at": "2026-10-09T12:00:00Z" }
   ]
 }
 ```
