@@ -1,0 +1,12 @@
+[run]
+branch = True
+source = .
+omit =
+    tests/*
+    */tests/*
+    .venv/*
+    */.venv/*
+
+[report]
+show_missing = True
+fail_under = 100
