@@ -97,6 +97,7 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
   return (
     <section className="projects">
       <div className="projects__search-wrap">
+        <h2 className="projects__title">Мои проекты</h2>
         <input
           className="projects__search"
           placeholder="Найти проект"
