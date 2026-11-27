@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.dyadyastem.domain.Project;
 import com.dyadyastem.domain.ProjectStatus;
+import com.dyadyastem.domain.SeparationModel;
 
 public interface ProjectDao {
 
@@ -16,6 +17,8 @@ public interface ProjectDao {
     Optional<Project> findByIdAndUserId(UUID id, UUID userId);
 
     List<Project> findByUserIdNewestFirst(UUID userId);
+
+    Optional<Project> findByUserIdAndFileHashAndModel(UUID userId, String fileHash, SeparationModel model);
 
     long countByUserIdAndStatus(UUID userId, ProjectStatus status);
 
