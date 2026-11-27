@@ -1,5 +1,8 @@
 import type { ProjectListItem } from '../../types'
 import './ProjectCard.css'
+import playIcon from '../../assets/play-icon.svg'
+import deleteIcon from '../../assets/delete-icon.svg'
+import retryIcon from '../../assets/retry-icon.svg'
 
 function formatDuration(sec: number | null): string {
   if (sec === null) return '-'
@@ -61,12 +64,12 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
           <div className="card__actions">
             {status === 'error' && (
               <button
-                className="card__icon"
+                className="card__icon card__icon--bare"
                 type="button"
                 title="Повторить"
                 onClick={(e) => { e.stopPropagation(); onRetry(project.id) }}
               >
-                ↻
+                <img src={retryIcon} alt="Повторить" width={27} height={27} />
               </button>
             )}
             {status === 'ready' && (
@@ -76,7 +79,7 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
                 title="Открыть"
                 onClick={(e) => { e.stopPropagation(); onOpen(project.id) }}
               >
-                ▶
+                <img src={playIcon} alt="Открыть" width={18} height={18} />
               </button>
             )}
             <button
@@ -85,7 +88,7 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
               title="Удалить"
               onClick={(e) => { e.stopPropagation(); onDelete(project.id) }}
             >
-              ✕
+              <img src={deleteIcon} alt="Удалить" width={26} height={26} />
             </button>
           </div>
         </div>

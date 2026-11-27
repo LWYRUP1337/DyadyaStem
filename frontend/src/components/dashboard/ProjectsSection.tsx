@@ -4,6 +4,7 @@ import type { ProjectListItem } from '../../types'
 import { getProjects, deleteProject, retryProject, getProjectStatus } from '../../api/projects'
 import ProjectCard from './ProjectCard'
 import './ProjectsSection.css'
+import searchIcon from '../../assets/search-icon.svg'
 
 // Поиск по контракту: регистр не важен, каждое слово запроса есть в названии
 function matches(name: string, query: string): boolean {
@@ -95,14 +96,16 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
 
   return (
     <section className="projects">
-      <div className="projects__top">
-        <h2 className="projects__title">Мои проекты</h2>
+      <div className="projects__search-wrap">
         <input
           className="projects__search"
           placeholder="Найти проект"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <span className="projects__search-btn">
+          <img src={searchIcon} alt="" width={18} height={18} />
+        </span>
       </div>
 
       {error && <p className="projects__message projects__message--error">{error}</p>}
