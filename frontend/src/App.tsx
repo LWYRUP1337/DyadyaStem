@@ -1,22 +1,22 @@
-import { useEffect, useState } from 'react'
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
-
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import AuthPage from './pages/Auth/AuthPage'
+import DashboardPage from './pages/Dashboard/DashboardPage'
+import WorkspacePage from './pages/Workspace/WorkspacePage'
+import { RequireAuth, GuestOnly } from './components/common/RequireAuth'
 
 export default function App() {
-  const [status, setStatus] = useState('проверяем...')
-
-  useEffect(() => {
-    fetch(`${API_URL}/health`)
-      .then((r) => r.json())
-      .then((d) => setStatus(d.status))
-      .catch(() => setStatus('недоступен'))
-  }, [])
-
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: 32 }}>
-      <h1>ДядяStem</h1>
-      <p>API ({API_URL}): {status}</p>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<GuestOnly />}>
+          <Route path="/login" element={<AuthPage />} />
+        </Route>
+
+        <Route element={<RequireAuth />}>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/projects/:id" element={<WorkspacePage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   )
 }
