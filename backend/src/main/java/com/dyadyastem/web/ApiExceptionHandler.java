@@ -24,6 +24,9 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import com.dyadyastem.service.DuplicateProjectException;
+import com.dyadyastem.web.dto.DuplicateProjectResponse;
+
 import jakarta.validation.ConstraintViolationException;
 
 /**
@@ -39,6 +42,12 @@ public class ApiExceptionHandler {
     private static final String VALIDATION_ERROR = "validation_error";
     private static final String REQUIRED = "required";
     private static final String INVALID_VALUE = "invalid_value";
+
+    @ExceptionHandler(DuplicateProjectException.class)
+    public ResponseEntity<DuplicateProjectResponse> handleDuplicateProject(DuplicateProjectException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new DuplicateProjectResponse(e.getMessage(), e.getProjectId(), e.getStatus()));
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException e) {

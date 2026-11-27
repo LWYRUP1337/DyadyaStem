@@ -478,6 +478,16 @@
           }
         },
         "responses" : {
+          "409" : {
+            "description" : "duplicate_project or too_many_processing",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DuplicateProjectResponse"
+                }
+              }
+            }
+          },
           "202" : {
             "description" : "Accepted",
             "content" : {
@@ -925,6 +935,13 @@
         "required": [
           "name"
         ]
+      },
+      "DuplicateProjectResponse" : {
+        "properties" : {
+          "detail" : { "type" : "string" },
+          "id" : { "type" : "string", "format" : "uuid" },
+          "status" : { "type" : "string", "enum" : [ "processing", "ready", "error" ] }
+        }
       },
       "ProjectCreatedResponse" : {
         "properties" : {

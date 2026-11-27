@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -15,7 +16,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.ByteArrayOutputStream;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -203,6 +210,93 @@ class ProjectTest extends PostgresTest {
         mvc.perform(get("/projects")).andExpect(status().isUnauthorized());
         mvc.perform(multipart("/projects").file(file(mp3(2))).param("name", "x").param("model", "htdemucs"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void duplicateReturnsExistingErrorWithoutStoringOrQueueingAgain() throws Exception {
+        byte[] content = mp3(3);
+        String id = acceptedId(create(upload(content)));
+        jdbc.update("update projects set status = 'error' where id = ?", UUID.fromString(id));
+
+        create(multipart("/projects")
+                .file(new MockMultipartFile("file", "renamed.mp3", "audio/mpeg", content))
+                .param("model", "htdemucs").param("name", "Renamed project"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("duplicate_project"))
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.status").value("error"));
+        assertThat(jdbc.queryForObject("select file_hash from projects where id = ?", String.class, UUID.fromString(id)))
+                .isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)));
+        verifySingleUpload();
+    }
+
+    @Test
+    void concurrentUploadsCreateAndQueueOnlyOneProject() throws Exception {
+        byte[] content = mp3(3);
+        CountDownLatch storing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            storing.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(storage).putMp3(anyString(), any(), anyLong());
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> acceptedId(create(upload(content))));
+            assertThat(storing.await(10, TimeUnit.SECONDS)).isTrue();
+            CountDownLatch started = new CountDownLatch(1);
+            var second = executor.submit(() -> {
+                started.countDown();
+                return create(upload(content)).andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.detail").value("duplicate_project"))
+                        .andReturn().getResponse().getContentAsString();
+            });
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            release.countDown();
+            assertThat(json.readTree(second.get(10, TimeUnit.SECONDS)).get("id").asString())
+                    .isEqualTo(first.get(10, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+        verifySingleUpload();
+    }
+
+    @Test
+    void sameFileCanBeUploadedWithDifferentModels() throws Exception {
+        byte[] content = mp3(3);
+        String first = acceptedId(create(upload(content)));
+        String second = acceptedId(create(multipart("/projects").file(file(content))
+                .param("model", "htdemucs_6s").param("name", "Six stems")));
+        verifyTwoUploads(first, second);
+    }
+
+    @Test
+    void sameFileCanBeUploadedByDifferentUsers() throws Exception {
+        byte[] content = mp3(3);
+        String first = acceptedId(create(upload(content)));
+        UUID other = users.insert(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
+        String second = acceptedId(mvc.perform(upload(content).header("Authorization", "Bearer " + tokens.issue(other))));
+        verifyTwoUploads(first, second);
+    }
+
+    private String acceptedId(ResultActions result) throws Exception {
+        return json.readTree(result.andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString())
+                .get("id").asString();
+    }
+
+    private void verifySingleUpload() {
+        assertThat(jdbc.queryForObject("select count(*) from projects where user_id = ?", Long.class, userId))
+                .isEqualTo(1);
+        verify(storage, times(1)).putMp3(anyString(), any(), anyLong());
+        verify(queue, times(1)).processAudio(any());
+    }
+
+    private void verifyTwoUploads(String first, String second) {
+        assertThat(second).isNotEqualTo(first);
+        verify(queue).processAudio(UUID.fromString(first));
+        verify(queue).processAudio(UUID.fromString(second));
     }
 
     private ResultActions create(MockMultipartHttpServletRequestBuilder request) throws Exception {

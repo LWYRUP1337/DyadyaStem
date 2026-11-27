@@ -20,11 +20,15 @@ import org.springframework.web.multipart.MultipartFile;
 import com.dyadyastem.domain.SeparationModel;
 import com.dyadyastem.security.TokenService;
 import com.dyadyastem.service.ProjectService;
+import com.dyadyastem.web.dto.DuplicateProjectResponse;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
 import com.dyadyastem.web.dto.ProjectDetails;
 import com.dyadyastem.web.dto.ProjectListResponse;
 import com.dyadyastem.web.dto.ProjectStatusResponse;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -51,6 +55,10 @@ public class ProjectController {
      * {@code source_url} как альтернатива — задача БЭК-5.1.
      * Ответ {@code 202}: обработка идёт асинхронно, статус фронт опрашивает отдельно.
      */
+    @ApiResponse(responseCode = "202", description = "Accepted", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "duplicate_project or too_many_processing",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = DuplicateProjectResponse.class)))
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ProjectCreatedResponse create(
