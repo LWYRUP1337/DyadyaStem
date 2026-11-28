@@ -119,3 +119,15 @@
   font-weight: 200;
   color: rgba(255, 255, 255, 0.4);
 }
+
+.card__icon--delete {
+  border: none;
+  width: auto;
+  height: auto;
+}
+
+.card__icon--bare {
+  border: none;
+  width: auto;
+  height: auto;
+}

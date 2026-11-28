@@ -5,7 +5,7 @@ import { getProjects, deleteProject, retryProject, getProjectStatus } from '../.
 import ProjectCard from './ProjectCard'
 import './ProjectsSection.css'
 import ConfirmModal from '../common/ConfirmModal'
-
+import searchIcon from '../../assets/search-icon.svg'
 // Поиск по контракту: регистр не важен, каждое слово запроса есть в названии
 function matches(name: string, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -98,7 +98,7 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
 
   return (
     <section className="projects">
-      <div className="projects__top">
+      <div className="projects__search-wrap">
         <h2 className="projects__title">Мои проекты</h2>
         <input
           className="projects__search"
@@ -106,6 +106,9 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <span className="projects__search-btn">
+          <img src={searchIcon} alt="" width={18} height={18} />
+        </span>
       </div>
 
       {error && <p className="projects__message projects__message--error">{error}</p>}

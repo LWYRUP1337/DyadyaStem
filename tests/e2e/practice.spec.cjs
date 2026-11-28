@@ -74,9 +74,9 @@ for (const [model, stems] of [
 
     await page.goto('/')
     await expect(card).toBeVisible()
-    page.once('dialog', (dialog) => dialog.accept())
     const deleted = apiResponse(page, 'DELETE', `/projects/${id}`)
     await card.getByTitle('Удалить').click()
+    await page.locator('.modal').getByRole('button', { name: 'Удалить', exact: true }).click()
     expect((await deleted).status()).toBe(204)
     await expect(card).toHaveCount(0)
     await page.reload()

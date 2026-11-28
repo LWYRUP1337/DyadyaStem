@@ -1,5 +1,5 @@
-import type { Fragment, FragmentListItem } from '../types'
-import { request, USE_MOCKS } from './client'
+import type { Fragment, FragmentListItem, SpeedRampConfig, StemVolumes } from '../types'
+import { request, USE_MOCKS, HttpError } from './client'
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms))
 
@@ -72,4 +72,55 @@ export async function deleteFragment(projectId: string, fragmentId: string): Pro
     return
   }
   await request(`/projects/${projectId}/fragments/${fragmentId}`, { method: 'DELETE' })
+}
+
+export interface FragmentCreateData {
+  name: string
+  loop_start: number
+  loop_end: number
+  master_volume: number
+  tempo_ratio: number
+  stem_volumes: StemVolumes | null
+  speed_ramp_config: SpeedRampConfig | null
+}
+
+// Имя по контракту генерирует фронт: «Новый фрагмент», «Новый фрагмент 2», ...
+export function nextFragmentName(existing: string[]): string {
+  const base = 'Новый фрагмент'
+  if (!existing.includes(base)) return base
+  let n = 2
+  while (existing.includes(`${base} ${n}`)) n++
+  return `${base} ${n}`
+}
+
+export async function createFragment(projectId: string, data: FragmentCreateData): Promise<Fragment> {
+  if (USE_MOCKS) {
+    await wait()
+    const name = data.name.trim()
+    if (!name || name.length > 50) throw new HttpError(422, 'Имя фрагмента: от 1 до 50 символов')
+    if (data.loop_end - data.loop_start < 1) throw new HttpError(422, 'Фрагмент должен быть не короче 1 секунды')
+    const now = new Date().toISOString()
+    const fragment: Fragment = {
+      id: `${projectId}-f${Date.now()}`,
+      ...data,
+      name,
+      best_tempo_ratio: data.tempo_ratio,
+      practice_count: 1,
+      last_practiced_at: now,
+      created_at: now,
+    }
+    seed(projectId).push(fragment)
+    return { ...fragment }
+  }
+  return request(`/projects/${projectId}/fragments`, { method: 'POST', body: JSON.stringify(data) })
+}
+
+export async function getFragment(projectId: string, fragmentId: string): Promise<Fragment> {
+  if (USE_MOCKS) {
+    await wait()
+    const f = seed(projectId).find((x) => x.id === fragmentId)
+    if (!f) throw new HttpError(404, 'not found')
+    return { ...f }
+  }
+  return request(`/projects/${projectId}/fragments/${fragmentId}`)
 }
