@@ -4,8 +4,8 @@ import type { ProjectListItem } from '../../types'
 import { getProjects, deleteProject, retryProject, getProjectStatus } from '../../api/projects'
 import ProjectCard from './ProjectCard'
 import './ProjectsSection.css'
+import ConfirmModal from '../common/ConfirmModal'
 import searchIcon from '../../assets/search-icon.svg'
-
 // Поиск по контракту: регистр не важен, каждое слово запроса есть в названии
 function matches(name: string, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -18,6 +18,7 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
   const [projects, setProjects] = useState<ProjectListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [deleteId, setDeleteId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [toast, setToast] = useState('')
 
@@ -74,9 +75,10 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
     [projects, query],
   )
 
-  async function handleDelete(id: string) {
-    // временное подтверждение, потом заменим на модалку в стиле макета
-    if (!window.confirm('Удалить проект?')) return
+  async function confirmDelete() {
+    const id = deleteId
+    setDeleteId(null)
+    if (!id) return
     try {
       await deleteProject(id)
       setProjects((prev) => prev.filter((p) => p.id !== id))
@@ -130,11 +132,20 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
             key={p.id}
             project={p}
             onOpen={(id) => navigate(`/projects/${id}`)}
-            onDelete={handleDelete}
+            onDelete={(id) => setDeleteId(id)}
             onRetry={handleRetry}
           />
         ))}
       </div>
+
+      {deleteId && (
+        <ConfirmModal
+          title="Удалить проект?"
+          text="Проект и все его дорожки будут удалены безвозвратно."
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteId(null)}
+        />
+      )}
     </section>
   )
 }

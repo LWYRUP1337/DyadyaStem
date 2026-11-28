@@ -1,0 +1,60 @@
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.modal__box {
+  width: 360px;
+  max-width: calc(100% - 32px);
+  padding: 28px;
+  background: var(--color-card);
+  border: var(--border-card);
+  border-radius: var(--radius-card);
+  text-align: center;
+}
+
+.modal__title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.modal__text {
+  margin: 0 0 20px;
+  font-size: 14px;
+  font-weight: 200;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.modal__actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.modal__btn {
+  height: 40px;
+  padding: 0 24px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  color: var(--color-text);
+  font-family: var(--font-main);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.modal__btn:hover {
+  border-color: var(--color-accent);
+}
+
+.modal__btn--danger {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
