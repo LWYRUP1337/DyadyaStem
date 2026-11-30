@@ -60,6 +60,7 @@ management:
         enabled: false
 
 springdoc:
+  override-with-generic-response: false
   # @RequestParam в multipart-эндпоинтах (POST /projects) описываются как поля формы, а не query-параметры
   default-support-form-data: true
   api-docs:
