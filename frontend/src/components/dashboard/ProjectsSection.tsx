@@ -98,17 +98,19 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
 
   return (
     <section className="projects">
-      <div className="projects__search-wrap">
+      <div className="projects__top">
         <h2 className="projects__title">Мои проекты</h2>
-        <input
-          className="projects__search"
-          placeholder="Найти проект"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <span className="projects__search-btn">
-          <img src={searchIcon} alt="" width={18} height={18} />
-        </span>
+        <div className="projects__search-wrap">
+          <input
+            className="projects__search"
+            placeholder="Найти проект"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <span className="projects__search-btn">
+            <img src={searchIcon} alt="" width={18} height={18} />
+          </span>
+        </div>
       </div>
 
       {error && <p className="projects__message projects__message--error">{error}</p>}
