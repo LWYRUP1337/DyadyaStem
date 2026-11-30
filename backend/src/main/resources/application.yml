@@ -40,6 +40,8 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     default-property-inclusion: always
+    deserialization:
+      accept-float-as-int: false
 
 management:
   endpoints:

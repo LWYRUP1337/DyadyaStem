@@ -14,6 +14,7 @@ import com.dyadyastem.domain.Project;
 import com.dyadyastem.web.dto.FragmentCreateRequest;
 import com.dyadyastem.web.dto.FragmentListResponse;
 import com.dyadyastem.web.dto.FragmentResponse;
+import com.dyadyastem.web.dto.StemMixRequest;
 
 @Service
 public class FragmentService {
@@ -42,7 +43,7 @@ public class FragmentService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "tempo_ratio: out_of_range");
         }
         Fragment fragment = new Fragment(project, request.name(), request.loopStart(), request.loopEnd(),
-                request.masterVolume(), request.tempoRatio(), request.stemVolumes(), request.speedRampConfig());
+                request.masterVolume(), request.tempoRatio(), StemMixRequest.toDomain(request.stemVolumes()), request.speedRampConfig());
         return FragmentResponse.of(fragments.save(fragment));
     }
 

@@ -15,6 +15,7 @@ import com.dyadyastem.domain.Fragment;
 import com.dyadyastem.domain.ProjectState;
 import com.dyadyastem.web.dto.ProjectStateResponse;
 import com.dyadyastem.web.dto.StatePatchRequest;
+import com.dyadyastem.web.dto.StemMixRequest;
 
 @Service
 public class StateService {
@@ -72,8 +73,10 @@ public class StateService {
             checkLoop(loopStart, loopEnd);
         }
         state.setMasterVolume(required(merge(request.getMasterVolume(), state.getMasterVolume()), "master_volume"));
-        state.setTempoRatio(required(merge(request.getTempoRatio(), state.getTempoRatio()), "tempo_ratio"));
-        state.setStemVolumes(merge(request.getStemVolumes(), state.getStemVolumes()));
+        state.setTempoRatio(checkTempo(merge(request.getTempoRatio(), state.getTempoRatio())));
+        if (request.getStemVolumes() != null) {
+            state.setStemVolumes(StemMixRequest.toDomain(request.getStemVolumes().orElse(null)));
+        }
         state.setLoopStart(loopStart);
         state.setLoopEnd(loopEnd);
         state.setSpeedRampConfig(merge(request.getSpeedRampConfig(), state.getSpeedRampConfig()));
@@ -84,13 +87,23 @@ public class StateService {
         Double loopEnd = merge(request.getLoopEnd(), fragment.getLoopEnd());
         checkLoop(loopStart, loopEnd);
         fragment.setMasterVolume(required(merge(request.getMasterVolume(), fragment.getMasterVolume()), "master_volume"));
-        fragment.setTempoRatio(required(merge(request.getTempoRatio(), fragment.getTempoRatio()), "tempo_ratio"));
-        fragment.setStemVolumes(merge(request.getStemVolumes(), fragment.getStemVolumes()));
+        fragment.setTempoRatio(checkTempo(merge(request.getTempoRatio(), fragment.getTempoRatio())));
+        if (request.getStemVolumes() != null) {
+            fragment.setStemVolumes(StemMixRequest.toDomain(request.getStemVolumes().orElse(null)));
+        }
         fragment.setLoopStart(loopStart);
         fragment.setLoopEnd(loopEnd);
         fragment.setSpeedRampConfig(merge(request.getSpeedRampConfig(), fragment.getSpeedRampConfig()));
         fragment.touch();
         fragments.save(fragment);
+    }
+
+    private static double checkTempo(Double tempo) {
+        double value = required(tempo, "tempo_ratio");
+        if (!Double.isFinite(value) || value <= 0) {
+            throw unprocessable("tempo_ratio: out_of_range");
+        }
+        return value;
     }
 
     static void checkLoop(Double loopStart, Double loopEnd) {

@@ -370,6 +370,44 @@ class StateTest extends PostgresTest {
         perform(delete(item, projectId, insertFragment(foreignProject))).andExpect(status().isNotFound());
     }
 
+    @Test
+    void rejectsInvalidMixerValuesWithoutSavingThem() throws Exception {
+        for (String mixer : new String[] {
+                "{\"vocals\":{\"volume\":1.1,\"muted\":false,\"solo\":false}}",
+                "{\"bass\":{\"volume\":0.5,\"muted\":true}}",
+                "{\"unknown\":{\"volume\":1,\"muted\":false,\"solo\":false}}",
+                "{\"drums\":null}"
+        }) {
+            patchState("{\"active_fragment_id\":null,\"stem_volumes\":" + mixer + "}")
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.detail").isString());
+        }
+        assertThat(draft("stem_volumes")).isNull();
+    }
+
+    @Test
+    void rejectsFractionalSpeedRampAndNonFiniteTempo() throws Exception {
+        patchState("""
+                {"active_fragment_id":null,
+                 "speed_ramp_config":{"repeats_to_speedup":2.5,"step_percent":5,"max_percent":120}}
+                """).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("validation_error"));
+        patchState("{\"active_fragment_id\":null,\"tempo_ratio\":1e999}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("tempo_ratio: out_of_range"));
+        assertThat(draft("tempo_ratio")).isEqualTo(1.0);
+    }
+
+    @Test
+    void fragmentCreationRejectsInvalidMixerValues() throws Exception {
+        perform(post("/projects/{id}/fragments", projectId).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"Chorus","loop_start":3,"loop_end":4,"master_volume":1,"tempo_ratio":1,
+                 "stem_volumes":{"vocals":{"volume":-0.1,"muted":false,"solo":false}}}
+                """))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").isString());
+    }
+
     ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request.header("Authorization", "Bearer " + token));
     }

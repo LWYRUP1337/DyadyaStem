@@ -3,7 +3,7 @@ package com.dyadyastem.web.dto;
 import java.util.Map;
 
 import com.dyadyastem.domain.SpeedRampConfig;
-import com.dyadyastem.domain.StemMix;
+import com.dyadyastem.domain.StemType;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -20,6 +20,6 @@ public record FragmentCreateRequest(
         @NotNull(message = "required") @DecimalMin(value = "0", message = "out_of_range")
         @DecimalMax(value = "1", message = "out_of_range") Double masterVolume,
         @NotNull(message = "required") @Positive(message = "out_of_range") Double tempoRatio,
-        Map<String, StemMix> stemVolumes,
+        Map<StemType, @Valid @NotNull(message = "required") StemMixRequest> stemVolumes,
         @Valid SpeedRampConfig speedRampConfig) {
 }
