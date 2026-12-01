@@ -146,6 +146,7 @@ class StateTest extends PostgresTest {
     @Test
     void rule3WritesToActiveFragmentAndKeepsDraft() throws Exception {
         UUID fragmentId = insertFragment(projectId);
+        jdbc.update("update project_states set active_fragment_id = ? where project_id = ?", fragmentId, projectId);
 
         patchState("{\"active_fragment_id\": \"" + fragmentId + "\", \"tempo_ratio\": 0.95, \"loop_start\": 80}")
                 .andExpect(status().isOk())
@@ -174,6 +175,27 @@ class StateTest extends PostgresTest {
 
         assertThat(fragment(fragmentId).get("tempo_ratio")).isEqualTo(0.8);
         assertThat(fragment(fragmentId).get("best_tempo_ratio")).isEqualTo(1.2);
+    }
+
+    @Test
+    void delayedAutosavesKeepTheSelectedFragmentAndUpdateTheirOriginalContext() throws Exception {
+        UUID previous = insertFragment(projectId);
+        UUID selected = insertFragment(projectId);
+        patchState("{\"active_fragment_id\":\"" + previous + "\"}").andExpect(status().isOk());
+        patchState("{\"active_fragment_id\":\"" + selected + "\"}").andExpect(status().isOk());
+
+        patchState("{\"active_fragment_id\":\"" + previous + "\",\"tempo_ratio\":1.2}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_fragment_id").value(selected.toString()))
+                .andExpect(jsonPath("$.tempo_ratio").value(0.85));
+        patchState("{\"active_fragment_id\":null,\"master_volume\":0.5}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_fragment_id").value(selected.toString()))
+                .andExpect(jsonPath("$.master_volume").value(0.9));
+
+        assertThat(activeFragment()).isEqualTo(selected);
+        assertThat(fragment(previous).get("tempo_ratio")).isEqualTo(1.2);
+        assertThat(draft("master_volume")).isEqualTo(0.5);
     }
 
     @Test

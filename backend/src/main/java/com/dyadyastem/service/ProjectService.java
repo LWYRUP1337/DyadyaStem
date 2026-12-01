@@ -107,6 +107,7 @@ public class ProjectService {
         states.save(new ProjectState(project));
 
         String key = StorageService.sourceKey(project.getId());
+        events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
         try (InputStream content = Files.newInputStream(source)) {
             storage.putMp3(key, content, Files.size(source));
         } catch (IOException e) {
@@ -115,7 +116,6 @@ public class ProjectService {
         project.setSourceFileKey(key);
         projects.save(project);
 
-        events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
         return new ProjectCreatedResponse(project.getId(), project.getStatus());
     }
 
@@ -158,9 +158,13 @@ public class ProjectService {
         tx.executeWithoutResult(status -> projects.deleteById(findOwned(userId, projectId).getId()));
         try {
             storage.delete(StorageService.sourceKey(projectId));
+        } catch (RuntimeException e) {
+            log.warn("Failed to delete source of project {}", projectId, e);
+        }
+        try {
             storage.deletePrefix(StorageService.stemsPrefix(projectId));
         } catch (RuntimeException e) {
-            log.warn("Failed to delete files of project {}", projectId, e);
+            log.warn("Failed to delete stems of project {}", projectId, e);
         }
     }
 

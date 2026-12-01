@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -199,6 +200,17 @@ class ProjectDetailsTest extends PostgresTest {
         assertThat(rows("fragments", "project_id", id)).isZero();
         verify(storage).delete("sources/" + id + ".mp3");
         verify(storage).deletePrefix("stems/" + id + "/");
+    }
+
+    @Test
+    void deleteAttemptsStemCleanupWhenDeletingTheSourceFails() throws Exception {
+        UUID id = insertProject(userId, "ready", null);
+        doThrow(new IllegalStateException("source deletion failed")).when(storage).delete(StorageService.sourceKey(id));
+
+        perform(delete("/projects/{id}", id)).andExpect(status().isNoContent());
+
+        assertThat(rows("projects", "id", id)).isZero();
+        verify(storage).deletePrefix(StorageService.stemsPrefix(id));
     }
 
     @Test

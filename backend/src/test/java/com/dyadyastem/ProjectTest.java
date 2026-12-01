@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.io.ByteArrayOutputStream;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,6 +143,39 @@ class ProjectTest extends PostgresTest {
         create(upload(mp3(601)))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.detail").value("file_too_large"));
+        verifyNothingCreated();
+    }
+
+    @Test
+    void rejectsMp3JustAboveTheDurationLimitBeforeStorage() throws Exception {
+        byte[] slightlyOverLimit = Arrays.copyOf(mp3(601), 600 * 4000 + 12 * 104);
+
+        create(upload(slightlyOverLimit))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.detail").value("file_too_large"));
+        verifyNothingCreated();
+        verify(storage, never()).putMp3(anyString(), any(), anyLong());
+    }
+
+    @Test
+    void acceptsValidMp3ShorterThanHalfASecond() throws Exception {
+        create(upload(Arrays.copyOf(mp3(1), 15 * 104))).andExpect(status().isAccepted());
+    }
+
+    @Test
+    void failedSourceUploadRollsBackProjectAndAttemptsToRemoveTheObject() throws Exception {
+        AtomicReference<String> sourceKey = new AtomicReference<>();
+        doAnswer(invocation -> {
+            sourceKey.set(invocation.getArgument(0));
+            throw new IllegalStateException("storage failed after accepting the object");
+        }).when(storage).putMp3(anyString(), any(), anyLong());
+
+        create(upload(mp3(2)))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("internal_error"));
+
+        assertThat(sourceKey.get()).startsWith("sources/");
+        verify(storage).delete(sourceKey.get());
         verifyNothingCreated();
     }
 

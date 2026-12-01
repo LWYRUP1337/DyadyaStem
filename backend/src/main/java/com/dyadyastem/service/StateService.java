@@ -49,12 +49,12 @@ public class StateService {
 
         if (isContextSwitch(request)) {
             openFragment(fragment);
+            state.setActiveFragment(fragment);
         } else if (fragment == null) {
             writeDraft(state, request);
         } else {
             writeFragment(fragment, request);
         }
-        state.setActiveFragment(fragment);
         states.save(state);
         return ProjectStateResponse.of(state);
     }

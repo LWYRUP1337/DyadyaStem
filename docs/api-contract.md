@@ -338,7 +338,7 @@ source_url: "https://example.com/track.mp3"
 
 1. Клиент **каждый раз** отправляет текущий `active_fragment_id` (id или `null`).
 2. Остальные поля частичные, `stem_volumes` целиком.
-3. Если `active_fragment_id` не `null`, сервер пишет поля в этот `Fragment`, обновляет `last_practiced_at`, а `best_tempo_ratio = max(best_tempo_ratio, tempo_ratio)`. Если `null` — пишет в `ProjectState`.
+3. Если `active_fragment_id` не `null`, сервер пишет поля в этот `Fragment`, обновляет `last_practiced_at`, а `best_tempo_ratio = max(best_tempo_ratio, tempo_ratio)`. Если `null` — пишет в `ProjectState`. Автосохранение оставляет указатель на текущий фрагмент, даже если пришло после смены контекста.
 4. **Смена контекста** (открыл фрагмент / вышел в черновик) — запрос только с `active_fragment_id`. Сервер переставляет указатель, ничего не перезаписывает. Если указан фрагмент: `practice_count += 1`, `last_practiced_at = now`.
 
 ```json
