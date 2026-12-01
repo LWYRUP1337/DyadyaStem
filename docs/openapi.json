@@ -241,14 +241,23 @@
         } ],
         "responses" : {
           "409" : {
-            "description" : "Project cannot be retried in its current state",
+            "description" : "Project is not in error or processing limit reached",
             "content" : {
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiError"
                 },
-                "example" : {
-                  "detail" : "not_in_error"
+                "examples" : {
+                  "not_in_error" : {
+                    "value" : {
+                      "detail" : "not_in_error"
+                    }
+                  },
+                  "too_many_processing" : {
+                    "value" : {
+                      "detail" : "too_many_processing"
+                    }
+                  }
                 }
               }
             }
