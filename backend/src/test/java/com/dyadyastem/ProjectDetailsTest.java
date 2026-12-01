@@ -18,6 +18,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URI;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -174,6 +178,49 @@ class ProjectDetailsTest extends PostgresTest {
     }
 
     @Test
+    void retryRespectsProcessingLimit() throws Exception {
+        UUID id = insertProject(userId, "error", "Previous failure");
+        for (int i = 0; i < 10; i++) {
+            insertProject(userId, "processing", null);
+        }
+
+        perform(post("/projects/{id}/retry", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("too_many_processing"));
+        verify(queue, never()).processAudio(any());
+        assertThat(jdbc.queryForObject("select status from projects where id = ?", String.class, id))
+                .isEqualTo("error");
+    }
+
+    @Test
+    void concurrentRetriesQueueOnlyOneProjectWhenOneSlotRemains() throws Exception {
+        UUID firstId = insertProject(userId, "error", "Previous failure");
+        UUID secondId = insertProject(userId, "error", "Previous failure");
+        for (int i = 0; i < 9; i++) {
+            insertProject(userId, "processing", null);
+        }
+
+        CountDownLatch ready = new CountDownLatch(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> retryWhenReady(firstId, ready));
+            var second = executor.submit(() -> retryWhenReady(secondId, ready));
+            int firstStatus = first.get(10, TimeUnit.SECONDS);
+            int secondStatus = second.get(10, TimeUnit.SECONDS);
+
+            assertThat(new int[] {firstStatus, secondStatus}).containsExactlyInAnyOrder(202, 409);
+            UUID acceptedId = firstStatus == 202 ? firstId : secondId;
+            UUID rejectedId = firstStatus == 409 ? firstId : secondId;
+            verify(queue).processAudio(acceptedId);
+            verify(queue, never()).processAudio(rejectedId);
+            assertThat(jdbc.queryForObject("select count(*) from projects where user_id = ? and status = 'processing'",
+                    Integer.class, userId)).isEqualTo(10);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void retryReturns404ForForeignProject() throws Exception {
         UUID foreign = insertProject(newUserId(), "error", "Ошибка");
 
@@ -241,6 +288,12 @@ class ProjectDetailsTest extends PostgresTest {
         mvc.perform(get("/projects/{id}/status", id)).andExpect(status().isUnauthorized());
         mvc.perform(post("/projects/{id}/retry", id)).andExpect(status().isUnauthorized());
         mvc.perform(delete("/projects/{id}", id)).andExpect(status().isUnauthorized());
+    }
+
+    private int retryWhenReady(UUID id, CountDownLatch ready) throws Exception {
+        ready.countDown();
+        assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+        return perform(post("/projects/{id}/retry", id)).andReturn().getResponse().getStatus();
     }
 
     ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {

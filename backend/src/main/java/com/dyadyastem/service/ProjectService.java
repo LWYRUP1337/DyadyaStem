@@ -96,12 +96,9 @@ public class ProjectService {
 
     private ProjectCreatedResponse createInTransaction(UUID userId, String name, String songTitle,
             SeparationModel model, Path source, String fileHash) {
-        User user = users.lockById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
+        User user = lockUser(userId);
         rejectDuplicate(userId, fileHash, model);
-        if (projects.countByUserIdAndStatus(userId, ProjectStatus.PROCESSING) >= limits.maxProcessingProjects()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "too_many_processing");
-        }
+        checkProcessingLimit(userId);
 
         Project project = projects.save(new Project(user, name, songTitle, model, fileHash));
         states.save(new ProjectState(project));
@@ -143,10 +140,12 @@ public class ProjectService {
 
     @Transactional
     public ProjectCreatedResponse retry(UUID userId, UUID projectId) {
+        lockUser(userId);
         Project project = findOwned(userId, projectId);
         if (project.getStatus() != ProjectStatus.ERROR) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "not_in_error");
         }
+        checkProcessingLimit(userId);
         project.setStatus(ProjectStatus.PROCESSING);
         project.setErrorMessage(null);
         projects.save(project);
@@ -170,6 +169,17 @@ public class ProjectService {
 
     private TrackResponse toResponse(Track track) {
         return new TrackResponse(track.getId(), track.getStemType(), storage.presignGet(track.getFileKey()).toString());
+    }
+
+    private User lockUser(UUID userId) {
+        return users.lockById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
+    }
+
+    private void checkProcessingLimit(UUID userId) {
+        if (projects.countByUserIdAndStatus(userId, ProjectStatus.PROCESSING) >= limits.maxProcessingProjects()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "too_many_processing");
+        }
     }
 
     private Project findOwned(UUID userId, UUID projectId) {
