@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -15,8 +16,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.ByteArrayOutputStream;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,6 +112,7 @@ class ProjectTest extends PostgresTest {
     void listReturnsOnlyOwnProjectsNewestFirst() throws Exception {
         UUID older = insertProject(userId, "Старый", "error", "Трек длиннее 10 минут", "2026-10-09T12:00:00Z");
         UUID newer = insertProject(userId, "Новый", "ready", null, "2026-10-10T18:30:00Z");
+        jdbc.update("update projects set model = 'htdemucs_6s' where id = ?", newer);
         UUID otherUser = users.insert(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
         insertProject(otherUser, "Чужой", "ready", null, "2026-10-11T00:00:00Z");
 
@@ -111,10 +121,12 @@ class ProjectTest extends PostgresTest {
                 .andExpect(jsonPath("$.projects.length()").value(2))
                 .andExpect(jsonPath("$.projects[0].id").value(newer.toString()))
                 .andExpect(jsonPath("$.projects[0].status").value("ready"))
+                .andExpect(jsonPath("$.projects[0].model").value("htdemucs_6s"))
                 .andExpect(jsonPath("$.projects[0].duration_sec").value(193))
                 .andExpect(jsonPath("$.projects[0].error_message").isEmpty())
                 .andExpect(jsonPath("$.projects[0].created_at").value("2026-10-10T18:30:00Z"))
                 .andExpect(jsonPath("$.projects[1].id").value(older.toString()))
+                .andExpect(jsonPath("$.projects[1].model").value("htdemucs"))
                 .andExpect(jsonPath("$.projects[1].error_message").value("Трек длиннее 10 минут"));
     }
 
@@ -131,6 +143,39 @@ class ProjectTest extends PostgresTest {
         create(upload(mp3(601)))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.detail").value("file_too_large"));
+        verifyNothingCreated();
+    }
+
+    @Test
+    void rejectsMp3JustAboveTheDurationLimitBeforeStorage() throws Exception {
+        byte[] slightlyOverLimit = Arrays.copyOf(mp3(601), 600 * 4000 + 12 * 104);
+
+        create(upload(slightlyOverLimit))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.detail").value("file_too_large"));
+        verifyNothingCreated();
+        verify(storage, never()).putMp3(anyString(), any(), anyLong());
+    }
+
+    @Test
+    void acceptsValidMp3ShorterThanHalfASecond() throws Exception {
+        create(upload(Arrays.copyOf(mp3(1), 15 * 104))).andExpect(status().isAccepted());
+    }
+
+    @Test
+    void failedSourceUploadRollsBackProjectAndAttemptsToRemoveTheObject() throws Exception {
+        AtomicReference<String> sourceKey = new AtomicReference<>();
+        doAnswer(invocation -> {
+            sourceKey.set(invocation.getArgument(0));
+            throw new IllegalStateException("storage failed after accepting the object");
+        }).when(storage).putMp3(anyString(), any(), anyLong());
+
+        create(upload(mp3(2)))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("internal_error"));
+
+        assertThat(sourceKey.get()).startsWith("sources/");
+        verify(storage).delete(sourceKey.get());
         verifyNothingCreated();
     }
 
@@ -200,6 +245,93 @@ class ProjectTest extends PostgresTest {
         mvc.perform(get("/projects")).andExpect(status().isUnauthorized());
         mvc.perform(multipart("/projects").file(file(mp3(2))).param("name", "x").param("model", "htdemucs"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void duplicateReturnsExistingErrorWithoutStoringOrQueueingAgain() throws Exception {
+        byte[] content = mp3(3);
+        String id = acceptedId(create(upload(content)));
+        jdbc.update("update projects set status = 'error' where id = ?", UUID.fromString(id));
+
+        create(multipart("/projects")
+                .file(new MockMultipartFile("file", "renamed.mp3", "audio/mpeg", content))
+                .param("model", "htdemucs").param("name", "Renamed project"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("duplicate_project"))
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.status").value("error"));
+        assertThat(jdbc.queryForObject("select file_hash from projects where id = ?", String.class, UUID.fromString(id)))
+                .isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)));
+        verifySingleUpload();
+    }
+
+    @Test
+    void concurrentUploadsCreateAndQueueOnlyOneProject() throws Exception {
+        byte[] content = mp3(3);
+        CountDownLatch storing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            storing.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(storage).putMp3(anyString(), any(), anyLong());
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> acceptedId(create(upload(content))));
+            assertThat(storing.await(10, TimeUnit.SECONDS)).isTrue();
+            CountDownLatch started = new CountDownLatch(1);
+            var second = executor.submit(() -> {
+                started.countDown();
+                return create(upload(content)).andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.detail").value("duplicate_project"))
+                        .andReturn().getResponse().getContentAsString();
+            });
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            release.countDown();
+            assertThat(json.readTree(second.get(10, TimeUnit.SECONDS)).get("id").asString())
+                    .isEqualTo(first.get(10, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+        verifySingleUpload();
+    }
+
+    @Test
+    void sameFileCanBeUploadedWithDifferentModels() throws Exception {
+        byte[] content = mp3(3);
+        String first = acceptedId(create(upload(content)));
+        String second = acceptedId(create(multipart("/projects").file(file(content))
+                .param("model", "htdemucs_6s").param("name", "Six stems")));
+        verifyTwoUploads(first, second);
+    }
+
+    @Test
+    void sameFileCanBeUploadedByDifferentUsers() throws Exception {
+        byte[] content = mp3(3);
+        String first = acceptedId(create(upload(content)));
+        UUID other = users.insert(new User(UUID.randomUUID() + "@test.local", "hash")).getId();
+        String second = acceptedId(mvc.perform(upload(content).header("Authorization", "Bearer " + tokens.issue(other))));
+        verifyTwoUploads(first, second);
+    }
+
+    private String acceptedId(ResultActions result) throws Exception {
+        return json.readTree(result.andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString())
+                .get("id").asString();
+    }
+
+    private void verifySingleUpload() {
+        assertThat(jdbc.queryForObject("select count(*) from projects where user_id = ?", Long.class, userId))
+                .isEqualTo(1);
+        verify(storage, times(1)).putMp3(anyString(), any(), anyLong());
+        verify(queue, times(1)).processAudio(any());
+    }
+
+    private void verifyTwoUploads(String first, String second) {
+        assertThat(second).isNotEqualTo(first);
+        verify(queue).processAudio(UUID.fromString(first));
+        verify(queue).processAudio(UUID.fromString(second));
     }
 
     private ResultActions create(MockMultipartHttpServletRequestBuilder request) throws Exception {

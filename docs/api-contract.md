@@ -6,11 +6,12 @@
 
 ## Общие правила
 
-- Все эндпоинты, кроме `POST /auth/email/check`, `POST /auth/register`, `POST /auth/login`, требуют заголовок `Authorization: Bearer <token>`.
+- Маршруты приложения требуют `Authorization: Bearer <token>`. Публичны `POST /auth/email/check`, `POST /auth/register`, `POST /auth/login` и `GET /health`. Swagger и `/openapi.json` тоже доступны без токена.
 - Чужой или несуществующий ресурс всегда отдаёт `404` (не `403`), чтобы не раскрывать чужие id.
 - Любая ошибка отдаётся в одном формате: `{ "detail": "..." }` (на бэкенде это `ApiExceptionHandler`). Ошибки валидации — `422`, `detail` — короткий машинный код (`too_many_processing`, `file_too_large`) или текст для поля.
+- Для `/auth/*` действует общий лимит на IP: по умолчанию 30 запросов за 1 минуту, считая с первого запроса. `OPTIONS` не расходует лимит. При превышении сервер возвращает `429`, тело `{"detail":"rate_limited"}` и заголовок `Retry-After` в целых секундах. Параметры задаются в `app.auth-rate-limit`. Счётчики хранятся в памяти экземпляра бэкенда.
 - Именование: `snake_case` в JSON, длительности и точки лупа в секундах (float), даты — ISO 8601 UTC с `Z`, id — UUID строкой.
-- Темп: `tempo_ratio` — доля от оригинала (`1.0` = 100%, `0.85` = 85%, `1.5` = 150%). Проценты в JSON не используются, кроме `speed_ramp_config` (см. ниже). В xlsx-экспорте темп выводится в процентах.
+- Темп: `tempo_ratio` — конечное положительное число и доля от оригинала (`1.0` = 100%, `0.85` = 85%, `1.5` = 150%). Проценты в JSON не используются, кроме `speed_ramp_config` (см. ниже). В xlsx-экспорте темп выводится в процентах.
 - Порядок дорожек: бэкенд всегда отдаёт `tracks` в фиксированном порядке `vocals, drums, bass, other, guitar, piano` (отсутствующие пропускаются). Поля `order` нет.
 - Длины: `name` проекта 1–100 символов, `song_title` до 100, имя фрагмента 1–50.
 
@@ -28,7 +29,7 @@
 }
 ```
 
-Если ключа нет или `stem_volumes = null`, фронт использует `volume 1.0, muted false, solo false`.
+Если ключа нет или `stem_volumes = null`, фронт использует `volume 1.0, muted false, solo false`. Допустимые ключи: `vocals`, `drums`, `bass`, `other`, `guitar`, `piano`. Каждый переданный стем должен содержать `volume` от 0 до 1 и логические `muted` и `solo`.
 
 **`speed_ramp_config`** — настройки Speed Ramp или `null`:
 
@@ -169,8 +170,8 @@
 ```json
 {
   "projects": [
-    { "id": "...", "name": "Название проекта", "status": "ready", "duration_sec": 193, "error_message": null, "created_at": "2026-10-10T18:30:00Z" },
-    { "id": "...", "name": "Другой проект", "status": "error", "duration_sec": null, "error_message": "Трек длиннее 10 минут", "created_at": "2026-10-09T12:00:00Z" }
+    { "id": "...", "name": "Название проекта", "status": "ready", "model": "htdemucs", "duration_sec": 193, "error_message": null, "created_at": "2026-10-10T18:30:00Z" },
+    { "id": "...", "name": "Другой проект", "status": "error", "model": "htdemucs_6s", "duration_sec": null, "error_message": "Трек длиннее 10 минут", "created_at": "2026-10-09T12:00:00Z" }
   ]
 }
 ```
@@ -198,6 +199,7 @@ source_url: "https://example.com/track.mp3"
 - `file`: не mp3 или повреждён → `400`; больше 25 МБ или длиннее 10 минут → `413` (`"detail": "file_too_large"`);
 - `source_url`: только `http`/`https`, до 2048 символов, иначе `422`. Скачивание и остальные проверки делает воркер (ниже), поэтому ошибки по ссылке видны как `status = error`, а не как ответ на этот запрос;
 - у пользователя уже 10 проектов в статусе `processing` → `409` (`"detail": "too_many_processing"`).
+- тот же SHA-256 и модель у того же пользователя → `409`, например `{"detail":"duplicate_project","id":"...","status":"error"}`. Имя файла и проекта не учитываются. Повторная обработка проекта в `error` выполняется через `POST /projects/{id}/retry`.
 
 Бэкенд в одной транзакции создаёт `Project` и `ProjectState`, кладёт файл в `sources/{project_id}.mp3` и после коммита ставит задачу `process_audio` (см. «Контракт бэкенд ↔ воркер»).
 
@@ -336,7 +338,7 @@ source_url: "https://example.com/track.mp3"
 
 1. Клиент **каждый раз** отправляет текущий `active_fragment_id` (id или `null`).
 2. Остальные поля частичные, `stem_volumes` целиком.
-3. Если `active_fragment_id` не `null`, сервер пишет поля в этот `Fragment`, обновляет `last_practiced_at`, а `best_tempo_ratio = max(best_tempo_ratio, tempo_ratio)`. Если `null` — пишет в `ProjectState`.
+3. Если `active_fragment_id` не `null`, сервер пишет поля в этот `Fragment`, обновляет `last_practiced_at`, а `best_tempo_ratio = max(best_tempo_ratio, tempo_ratio)`. Если `null` — пишет в `ProjectState`. Автосохранение оставляет указатель на текущий фрагмент, даже если пришло после смены контекста.
 4. **Смена контекста** (открыл фрагмент / вышел в черновик) — запрос только с `active_fragment_id`. Сервер переставляет указатель, ничего не перезаписывает. Если указан фрагмент: `practice_count += 1`, `last_practiced_at = now`.
 
 ```json

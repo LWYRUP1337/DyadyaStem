@@ -1,5 +1,6 @@
 package com.dyadyastem;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -7,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.dyadyastem.security.TokenService;
 
+import tools.jackson.databind.json.JsonMapper;
+
 @AutoConfigureMockMvc
 class WebTest extends PostgresTest {
 
@@ -23,6 +27,9 @@ class WebTest extends PostgresTest {
     MockMvc mvc;
     @Autowired
     TokenService tokens;
+
+    @Autowired
+    JsonMapper json;
 
     @Test
     void healthIsUp() throws Exception {
@@ -32,6 +39,30 @@ class WebTest extends PostgresTest {
     @Test
     void openApiIsServed() throws Exception {
         mvc.perform(get("/openapi.json")).andExpect(status().isOk());
+    }
+
+    @Test
+    void openApiDocumentsTheHealthRouteAndAuthThrottling() throws Exception {
+        String spec = mvc.perform(get("/openapi.json")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var tree = json.readTree(spec);
+        var paths = tree.path("paths");
+        for (String route : List.of("/auth/email/check", "/auth/register", "/auth/login", "/auth/logout")) {
+            assertThat(paths.path(route).path("post").path("responses").path("429").path("$ref").asString())
+                    .isEqualTo("#/components/responses/AuthRateLimited");
+        }
+        assertThat(paths.path("/auth/me").path("get").path("responses").has("429")).isTrue();
+        assertThat(paths.path("/health").path("get").path("responses").has("200")).isTrue();
+        assertThat(paths.path("/projects/{id}/state").path("patch").path("responses").has("422")).isTrue();
+        assertThat(paths.path("/projects").path("post").path("responses").has("202")).isTrue();
+        var state = tree.path("components").path("schemas").path("StatePatchRequest");
+        assertThat(state.path("required").get(0).asString()).isEqualTo("active_fragment_id");
+        assertThat(state.path("properties").path("active_fragment_id").path("anyOf").get(1).path("type").asString())
+                .isEqualTo("null");
+        var limited = tree.path("components").path("responses").path("AuthRateLimited");
+        assertThat(limited.path("headers").has("Retry-After")).isTrue();
+        assertThat(limited.path("content").path("application/json").path("example").path("detail").asString())
+                .isEqualTo("rate_limited");
     }
 
     @Test

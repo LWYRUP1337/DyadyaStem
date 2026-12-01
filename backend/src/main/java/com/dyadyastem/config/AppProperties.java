@@ -12,7 +12,8 @@ public record AppProperties(
         Jwt jwt,
         S3 s3,
         Limits limits,
-        Queue queue) {
+        Queue queue,
+        AuthRateLimit authRateLimit) {
 
     public record Jwt(String secret, Duration ttl) {
     }
@@ -28,6 +29,9 @@ public record AppProperties(
     }
 
     public record Limits(int maxUploadMb, int maxDurationSec, int maxProcessingProjects) {
+    }
+
+    public record AuthRateLimit(int maxRequests, Duration window, int maxClients) {
     }
 
     public record Queue(String name) {

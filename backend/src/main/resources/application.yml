@@ -40,6 +40,8 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     default-property-inclusion: always
+    deserialization:
+      accept-float-as-int: false
 
 management:
   endpoints:
@@ -58,6 +60,7 @@ management:
         enabled: false
 
 springdoc:
+  override-with-generic-response: false
   # @RequestParam в multipart-эндпоинтах (POST /projects) описываются как поля формы, а не query-параметры
   default-support-form-data: true
   api-docs:
@@ -66,6 +69,10 @@ springdoc:
     path: /docs
 
 app:
+  auth-rate-limit:
+    max-requests: 30
+    window: 1m
+    max-clients: 10000
   cors-origins: ${FRONTEND_ORIGIN},http://127.0.0.1:5173
   jwt:
     secret: ${JWT_SECRET}

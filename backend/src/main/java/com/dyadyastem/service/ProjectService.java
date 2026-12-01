@@ -2,10 +2,15 @@ package com.dyadyastem.service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -80,7 +85,8 @@ public class ProjectService {
             file.transferTo(temp);
             mp3.check(temp);
             Path source = temp;
-            return tx.execute(status -> createInTransaction(userId, name.strip(), blankToNull(songTitle), model, source));
+            String fileHash = sha256(source);
+            return tx.execute(status -> createInTransaction(userId, name.strip(), blankToNull(songTitle), model, source, fileHash));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } finally {
@@ -89,17 +95,19 @@ public class ProjectService {
     }
 
     private ProjectCreatedResponse createInTransaction(UUID userId, String name, String songTitle,
-            SeparationModel model, Path source) {
+            SeparationModel model, Path source, String fileHash) {
         User user = users.lockById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "unauthorized"));
+        rejectDuplicate(userId, fileHash, model);
         if (projects.countByUserIdAndStatus(userId, ProjectStatus.PROCESSING) >= limits.maxProcessingProjects()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "too_many_processing");
         }
 
-        Project project = projects.save(new Project(user, name, songTitle, model));
+        Project project = projects.save(new Project(user, name, songTitle, model, fileHash));
         states.save(new ProjectState(project));
 
         String key = StorageService.sourceKey(project.getId());
+        events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
         try (InputStream content = Files.newInputStream(source)) {
             storage.putMp3(key, content, Files.size(source));
         } catch (IOException e) {
@@ -108,7 +116,6 @@ public class ProjectService {
         project.setSourceFileKey(key);
         projects.save(project);
 
-        events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
         return new ProjectCreatedResponse(project.getId(), project.getStatus());
     }
 
@@ -151,9 +158,13 @@ public class ProjectService {
         tx.executeWithoutResult(status -> projects.deleteById(findOwned(userId, projectId).getId()));
         try {
             storage.delete(StorageService.sourceKey(projectId));
+        } catch (RuntimeException e) {
+            log.warn("Failed to delete source of project {}", projectId, e);
+        }
+        try {
             storage.deletePrefix(StorageService.stemsPrefix(projectId));
         } catch (RuntimeException e) {
-            log.warn("Failed to delete files of project {}", projectId, e);
+            log.warn("Failed to delete stems of project {}", projectId, e);
         }
     }
 
@@ -164,6 +175,25 @@ public class ProjectService {
     private Project findOwned(UUID userId, UUID projectId) {
         return projects.findByIdAndUserId(projectId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "not_found"));
+    }
+
+    private void rejectDuplicate(UUID userId, String fileHash, SeparationModel model) {
+        projects.findByUserIdAndFileHashAndModel(userId, fileHash, model).ifPresent(existing -> {
+            throw new DuplicateProjectException(existing);
+        });
+    }
+
+    private static String sha256(Path file) throws IOException {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+        try (DigestInputStream input = new DigestInputStream(Files.newInputStream(file), digest)) {
+            input.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     private static String blankToNull(String value) {

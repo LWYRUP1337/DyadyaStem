@@ -5,11 +5,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.dyadyastem.domain.SpeedRampConfig;
-import com.dyadyastem.domain.StemMix;
+import com.dyadyastem.domain.StemType;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
 public class StatePatchRequest {
@@ -18,7 +19,7 @@ public class StatePatchRequest {
     private Optional<@DecimalMin(value = "0", message = "out_of_range")
             @DecimalMax(value = "1", message = "out_of_range") Double> masterVolume;
     private Optional<@Positive(message = "out_of_range") Double> tempoRatio;
-    private Optional<Map<String, StemMix>> stemVolumes;
+    private Optional<Map<StemType, @Valid @NotNull(message = "required") StemMixRequest>> stemVolumes;
     private Optional<Double> loopStart;
     private Optional<Double> loopEnd;
     private Optional<@Valid SpeedRampConfig> speedRampConfig;
@@ -35,7 +36,7 @@ public class StatePatchRequest {
         return tempoRatio;
     }
 
-    public Optional<Map<String, StemMix>> getStemVolumes() {
+    public Optional<Map<StemType, @Valid @NotNull(message = "required") StemMixRequest>> getStemVolumes() {
         return stemVolumes;
     }
 
