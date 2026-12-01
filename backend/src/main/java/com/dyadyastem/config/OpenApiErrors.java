@@ -15,6 +15,7 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.PathItem.HttpMethod;
+import io.swagger.v3.oas.models.examples.Example;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.media.ComposedSchema;
 import io.swagger.v3.oas.models.media.Content;
@@ -88,10 +89,12 @@ class OpenApiErrors {
                                     "id", "47d19b3a-837b-4fe0-96f5-2fa6e2dd7f59", "status", "processing")))));
         }
         if (path.equals("/projects/{id}/retry")) {
-            ApiResponse conflict = responses.get("409");
-            String description = conflict == null ? "Project cannot be retried in its current state"
-                    : conflict.getDescription();
-            responses.addApiResponse("409", error(description, "not_in_error"));
+            responses.addApiResponse("409", new ApiResponse()
+                    .description("Project is not in error or processing limit reached")
+                    .content(json(new MediaType().schema(schema("ApiError"))
+                            .addExamples("not_in_error", new Example().value(Map.of("detail", "not_in_error")))
+                            .addExamples("too_many_processing",
+                                    new Example().value(Map.of("detail", "too_many_processing"))))));
         }
         addError(responses, "500", "Internal server error", "internal_error");
     }
