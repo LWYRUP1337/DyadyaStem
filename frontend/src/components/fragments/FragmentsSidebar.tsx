@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FragmentListItem } from '../../types'
 import { getFragments, renameFragment, deleteFragment } from '../../api/fragments'
 import './FragmentsSidebar.css'
+import ConfirmModal from '../common/ConfirmModal'
 
 function formatTime(sec: number): string {
   const m = Math.floor(sec / 60)
@@ -22,6 +23,7 @@ export default function FragmentsSidebar({ projectId, onOpen, onClose, activeId 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
 
   async function load() {
@@ -57,8 +59,10 @@ export default function FragmentsSidebar({ projectId, onOpen, onClose, activeId 
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!window.confirm('Удалить фрагмент?')) return
+  async function confirmDelete() {
+    const id = deleteId
+    setDeleteId(null)
+    if (!id) return
     try {
       await deleteFragment(projectId, id)
       setItems((prev) => prev.filter((x) => x.id !== id))
@@ -117,12 +121,20 @@ export default function FragmentsSidebar({ projectId, onOpen, onClose, activeId 
                 {formatTime(f.loop_start)} - {formatTime(f.loop_end)}
               </span>
             </div>
-            <button className="fragments__delete" type="button" title="Удалить" onClick={() => handleDelete(f.id)}>
+            <button className="fragments__delete" type="button" title="Удалить" onClick={() => setDeleteId(f.id)}>
               ✕
             </button>
           </li>
         ))}
       </ul>
+
+      {deleteId && (
+        <ConfirmModal
+          title="Удалить фрагмент?"
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteId(null)}
+        />
+      )}
     </aside>
   )
 }
