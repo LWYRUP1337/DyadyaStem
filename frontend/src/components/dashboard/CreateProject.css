@@ -85,8 +85,13 @@
 .create__row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   margin-top: 24px;
+}
+
+.create__row--name {
+  position: relative;
+  top: 16px;
 }
 
 .create__label {

@@ -33,6 +33,9 @@ interface Props {
 
 export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Props) {
   const { status } = project
+  const nameCharacters = Array.from(project.name)
+  const isNameTruncated = nameCharacters.length > 13
+  const displayName = isNameTruncated ? nameCharacters.slice(0, 10).join('') + '...' : project.name
 
   return (
     <article className="card">
@@ -40,7 +43,18 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
         className={`card__body ${status === 'ready' ? 'card__body--clickable' : ''}`}
         onClick={() => status === 'ready' && onOpen(project.id)}
       >
-        <h3 className="card__name">{project.name}</h3>
+        <div className="card__heading tooltip-anchor">
+          <h3
+            className="card__name"
+            tabIndex={isNameTruncated ? 0 : undefined}
+            aria-label={isNameTruncated ? project.name : undefined}
+          >
+            {displayName}
+          </h3>
+          {isNameTruncated && (
+            <span className="app-tooltip" aria-hidden="true">{project.name}</span>
+          )}
+        </div>
 
         {status === 'ready' && <p className="card__meta">{formatDuration(project.duration_sec)}</p>}
         {status === 'processing' && (
@@ -60,7 +74,7 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
         )}
 
         <div className="card__footer">
-          <span className="card__badge"></span>
+          <span className="card__badge">{stemsLabel(project.model)}</span>
           <div className="card__actions">
             {status === 'error' && (
               <button

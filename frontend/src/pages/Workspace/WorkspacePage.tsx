@@ -83,9 +83,20 @@ export default function WorkspacePage() {
   if (error) return <p className="workspace__message">{error}</p>
   if (!project) return <p className="workspace__message">Загрузка...</p>
 
+  const nameCharacters = Array.from(project.name)
+  const isNameTruncated = nameCharacters.length > 18
+  const displayName = isNameTruncated ? nameCharacters.slice(0, 15).join('') + '...' : project.name
+
   return (
     <main className="workspace">
-      <h1 className="workspace__title">{project.name}</h1>
+      <h1 className="workspace__title" aria-label={isNameTruncated ? project.name : undefined}>
+        {isNameTruncated ? (
+          <span className="workspace__title-label tooltip-anchor">
+            <span className="workspace__title-preview" tabIndex={0}>{displayName}</span>
+            <span className="app-tooltip" aria-hidden="true">{project.name}</span>
+          </span>
+        ) : project.name}
+      </h1>
 
       <div className="workspace__tracks">
         {project.tracks.map((track) => (
