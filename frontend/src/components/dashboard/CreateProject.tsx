@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useId, useRef, useState, type DragEvent } from 'react'
 import type { ProjectModel } from '../../types'
 import { createProject } from '../../api/projects'
 import { createErrorText } from '../../utils/errors'
@@ -36,6 +36,7 @@ function validateFile(file: File): string {
 }
 
 export default function CreateProject({ onCreated }: { onCreated: () => void }) {
+  const modelHintId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState('')
@@ -122,7 +123,7 @@ export default function CreateProject({ onCreated }: { onCreated: () => void }) 
         </div>
         {error && <p className="create__error">{error}</p>}
 
-        <div className="create__row">
+        <div className="create__row create__row--name">
           <label className="create__label">Имя проекта</label>
           <input
             className="create__name"
@@ -137,15 +138,19 @@ export default function CreateProject({ onCreated }: { onCreated: () => void }) 
           <label className="create__label">Выбор модели</label>
           <div className="create__models">
             {(['htdemucs', 'htdemucs_6s'] as ProjectModel[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                title={MODEL_HINTS[m]}
-                className={`create__model ${model === m ? 'create__model--active' : ''}`}
-                onClick={() => setModel(m)}
-              >
-                {m}
-              </button>
+              <div key={m} className="tooltip-anchor">
+                <button
+                  type="button"
+                  aria-describedby={`${modelHintId}-${m}`}
+                  className={`create__model ${model === m ? 'create__model--active' : ''}`}
+                  onClick={() => setModel(m)}
+                >
+                  {m}
+                </button>
+                <span id={`${modelHintId}-${m}`} className="app-tooltip" role="tooltip">
+                  {MODEL_HINTS[m]}
+                </span>
+              </div>
             ))}
           </div>
           <button

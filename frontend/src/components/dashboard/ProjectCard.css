@@ -20,6 +20,12 @@
   border-color: rgba(115, 251, 197, 0.35);
 }
 
+.card__heading {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
 .card__name {
   margin: 0;
   font-size: 15px;

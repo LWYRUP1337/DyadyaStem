@@ -8,6 +8,25 @@
   margin: 0 0 32px;
 }
 
+.workspace__title-label {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.workspace__title-preview {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace__title-label > .app-tooltip {
+  left: 0;
+  transform: none;
+  font-weight: 400;
+}
+
 .workspace__tracks {
   display: grid;
   gap: 20px;
