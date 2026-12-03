@@ -1,11 +1,22 @@
 import { HttpError } from '../api/client'
 
+const CODES: Record<string, string> = {
+  invalid_mp3: 'Файл не распознан как mp3 или повреждён',
+  file_too_large: 'Файл больше 25 МБ или длиннее 10 минут',
+  too_many_processing: 'Слишком много проектов в обработке (максимум 10)',
+  duplicate_project: 'Такой проект уже создан',
+  validation_error: 'Проверьте введённые данные',
+  unsupported_media_type: 'Неподдерживаемый формат запроса',
+  rate_limited: 'Слишком много попыток, подождите минуту',
+  unauthorized: 'Нужно войти заново',
+  not_found: 'Не найдено',
+}
+
 export function createErrorText(err: unknown): string {
   if (err instanceof HttpError) {
-    if (err.status === 400) return 'Файл не распознан как mp3 или повреждён'
-    if (err.status === 413) return 'Файл больше 25 МБ или длиннее 10 минут'
-    if (err.status === 409) return 'Слишком много проектов в обработке (максимум 10)'
-    if (err.status === 422) return err.detail
+    if (CODES[err.detail]) return CODES[err.detail]
+    if (err.status === 400) return CODES.invalid_mp3
+    if (err.status === 413) return CODES.file_too_large
   }
   return 'Что-то пошло не так, попробуйте ещё раз'
 }
