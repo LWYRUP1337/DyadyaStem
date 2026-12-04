@@ -55,6 +55,7 @@
 
 .workspace__controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 24px;
 }
@@ -64,7 +65,61 @@
   border: 0;
   border-radius: 8px;
   background: var(--color-accent);
+  color: var(--color-bg);
+  font: inherit;
   cursor: pointer;
+}
+
+.workspace__button:hover:not(:disabled) {
+  background: var(--color-accent-btn);
+}
+
+.workspace__button--active {
+  background: var(--color-bg);
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.workspace__button--active:hover:not(:disabled) {
+  background: var(--color-field);
+}
+
+.workspace__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.workspace__popup {
+  width: 360px;
+  max-width: calc(100% - 32px);
+  padding: 20px;
+  border: var(--border-card);
+  border-radius: var(--radius-field);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.workspace__popup::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.workspace__popup label {
+  display: block;
+}
+
+.workspace__popup input {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  accent-color: var(--color-accent);
+}
+
+.workspace__popup .modal__actions {
+  flex-wrap: wrap;
+}
+
+.workspace__popup .modal__btn {
+  padding-inline: 14px;
 }
 
 .workspace__message {
