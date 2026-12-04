@@ -1,3 +1,6 @@
+import { SoundTouchNode } from '@soundtouchjs/audio-worklet'
+import processorUrl from '@soundtouchjs/audio-worklet/processor?url'
+
 export interface AudioTrackSource {
   id: string
   url: string
@@ -46,11 +49,12 @@ class AudioTrack {
     this.peaks = this.calculatePeaks(this.buffer)
   }
 
-  start(when: number, offset: number): void {
+  start(when: number, offset: number, rate: number): void {
     if (!this.buffer) return
 
     const source = this.context.createBufferSource()
     source.buffer = this.buffer
+    source.playbackRate.value = rate
     source.connect(this.gain)
     this.sources.set(source, null)
     source.onended = () => this.removeSource(source)
@@ -63,15 +67,18 @@ class AudioTrack {
     duration: number,
     fadeIn: number,
     fadeOut: number,
+    rate: number,
   ): void {
     if (!this.buffer) return
 
     const source = this.context.createBufferSource()
     const segmentGain = this.context.createGain()
-    const fadeInDuration = Math.min(fadeIn, duration / 2)
-    const fadeOutDuration = Math.min(fadeOut, duration / 2)
+    const endTime = when + duration / rate
+    const fadeInDuration = Math.min(fadeIn, duration / 2) / rate
+    const fadeOutDuration = Math.min(fadeOut, duration / 2) / rate
 
     source.buffer = this.buffer
+    source.playbackRate.value = rate
     source.connect(segmentGain)
     segmentGain.connect(this.gain)
 
@@ -80,8 +87,8 @@ class AudioTrack {
       segmentGain.gain.linearRampToValueAtTime(1, when + fadeInDuration)
     }
     if (fadeOutDuration > 0) {
-      segmentGain.gain.setValueAtTime(1, when + duration - fadeOutDuration)
-      segmentGain.gain.linearRampToValueAtTime(0, when + duration)
+      segmentGain.gain.setValueAtTime(1, endTime - fadeOutDuration)
+      segmentGain.gain.linearRampToValueAtTime(0, endTime)
     }
 
     this.sources.set(source, segmentGain)
@@ -101,6 +108,10 @@ class AudioTrack {
 
   setGain(value: number): void {
     this.gain.gain.setValueAtTime(value, this.context.currentTime)
+  }
+
+  setPlaybackRate(rate: number, when: number): void {
+    this.sources.forEach((_, source) => source.playbackRate.setValueAtTime(rate, when))
   }
 
   get duration(): number {
@@ -159,12 +170,12 @@ export class AudioEngine {
   private readonly masterGain: GainNode
   private readonly tracks = new Map<string, AudioTrack>()
 
+  private soundTouch: SoundTouchNode | null = null
+  private rate = 1
   private playing = false
   private startedAt = 0
   private pausedAt = 0
   private loop: LoopRange | null = null
-  private loopAnchorTime = 0
-  private loopAnchorPosition = 0
   private nextLoopTime = 0
   private loopTimer: number | null = null
 
@@ -182,8 +193,17 @@ export class AudioEngine {
     this.pausedAt = 0
     this.loop = null
 
+    if (!this.soundTouch) {
+      await SoundTouchNode.register(this.context, processorUrl)
+      if (this.context.state === 'closed') return
+      this.soundTouch = new SoundTouchNode({ context: this.context })
+      this.soundTouch.playbackRate.value = this.rate
+      this.soundTouch.connect(this.masterGain)
+    }
+
+    const destination = this.soundTouch
     const loading = sources.map(async ({ id, url }) => {
-      const track = new AudioTrack(id, this.context, this.masterGain)
+      const track = new AudioTrack(id, this.context, destination)
       this.tracks.set(id, track)
       await track.load(url)
     })
@@ -199,11 +219,11 @@ export class AudioEngine {
     await this.context.resume()
 
     const when = this.context.currentTime + 0.02
+    this.startedAt = when
     if (this.loop) {
       this.startLoop(when)
     } else {
-      this.tracks.forEach((track) => track.start(when, this.pausedAt))
-      this.startedAt = when - this.pausedAt
+      this.tracks.forEach((track) => track.start(when, this.pausedAt, this.rate))
     }
     this.playing = true
   }
@@ -232,17 +252,17 @@ export class AudioEngine {
   getPosition(): number {
     if (!this.playing) return this.pausedAt
 
+    const elapsed = Math.max(0, this.context.currentTime - this.startedAt) * this.rate
     if (this.loop) {
-      const elapsed = Math.max(0, this.context.currentTime - this.loopAnchorTime)
-      const firstCycle = this.loop.end - this.loopAnchorPosition - LOOP_CROSSFADE
+      const firstCycle = this.loop.end - this.pausedAt - LOOP_CROSSFADE
 
-      if (elapsed < firstCycle) return this.loopAnchorPosition + elapsed
+      if (elapsed < firstCycle) return this.pausedAt + elapsed
 
       const cycleDuration = this.loop.end - this.loop.start - LOOP_CROSSFADE
       return this.loop.start + ((elapsed - firstCycle) % cycleDuration)
     }
 
-    const position = Math.max(0, this.context.currentTime - this.startedAt)
+    const position = this.pausedAt + elapsed
     if (position >= this.duration) {
       this.pausedAt = this.duration
       this.playing = false
@@ -251,6 +271,25 @@ export class AudioEngine {
     }
 
     return position
+  }
+
+  setTempo(rate: number): void {
+    if (!Number.isFinite(rate) || rate <= 0 || rate === this.rate) return
+
+    const position = this.getPosition()
+    const when = this.context.currentTime
+    this.rate = rate
+    this.soundTouch?.playbackRate.setValueAtTime(rate, when)
+    if (!this.playing) return
+
+    this.pausedAt = position
+    this.startedAt = Math.max(this.startedAt, when)
+    if (this.loop) {
+      this.stopSources()
+      this.startLoop(this.startedAt)
+    } else {
+      this.tracks.forEach((track) => track.setPlaybackRate(rate, when))
+    }
   }
 
   async setLoop(start: number, end: number): Promise<void> {
@@ -327,6 +366,8 @@ export class AudioEngine {
     this.playing = false
     this.tracks.forEach((track) => track.destroy())
     this.tracks.clear()
+    this.soundTouch?.disconnect()
+    this.soundTouch?.port.close()
     this.masterGain.disconnect()
     await this.context.close()
   }
@@ -352,12 +393,11 @@ export class AudioEngine {
         firstDuration,
         0,
         LOOP_CROSSFADE,
+        this.rate,
       ),
     )
 
-    this.loopAnchorTime = when
-    this.loopAnchorPosition = this.pausedAt
-    this.nextLoopTime = when + firstDuration - LOOP_CROSSFADE
+    this.nextLoopTime = when + (firstDuration - LOOP_CROSSFADE) / this.rate
     this.scheduleLoopSegments()
     this.loopTimer = window.setInterval(
       () => this.scheduleLoopSegments(),
@@ -369,7 +409,7 @@ export class AudioEngine {
     if (!this.loop) return
 
     const duration = this.loop.end - this.loop.start
-    const cycleDuration = duration - LOOP_CROSSFADE
+    const cycleDuration = (duration - LOOP_CROSSFADE) / this.rate
     const scheduleUntil = this.context.currentTime + LOOP_SCHEDULE_AHEAD
 
     while (this.nextLoopTime < scheduleUntil) {
@@ -381,6 +421,7 @@ export class AudioEngine {
           duration,
           LOOP_CROSSFADE,
           LOOP_CROSSFADE,
+          this.rate,
         ),
       )
       this.nextLoopTime += cycleDuration

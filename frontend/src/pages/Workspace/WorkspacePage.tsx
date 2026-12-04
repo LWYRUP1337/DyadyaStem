@@ -5,12 +5,14 @@ import { AudioEngine } from '../../audio/AudioEngine'
 import LoopTimeline from '../../components/player/LoopTimeline'
 import Waveform from '../../components/player/Waveform'
 import type { ProjectDetail } from '../../types'
+import '../../components/common/ConfirmModal.css'
 import './WorkspacePage.css'
 
 export default function WorkspacePage() {
   const { id } = useParams()
   const engineRef = useRef<AudioEngine | null>(null)
   const loopUpdateTimerRef = useRef<number | null>(null)
+  const bpmRef = useRef<HTMLDialogElement>(null)
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({})
   const [duration, setDuration] = useState(0)
@@ -19,6 +21,7 @@ export default function WorkspacePage() {
   const [loopEnabled, setLoopEnabled] = useState(false)
   const [loopStart, setLoopStart] = useState(0)
   const [loopEnd, setLoopEnd] = useState(1)
+  const [tempo, setTempo] = useState(100)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -26,6 +29,7 @@ export default function WorkspacePage() {
 
     const engine = new AudioEngine()
     engineRef.current = engine
+    setTempo(100)
     let cancelled = false
 
     getProject(id)
@@ -120,6 +124,11 @@ export default function WorkspacePage() {
     }, 100)
   }
 
+  const changeTempo = (percent: number) => {
+    engineRef.current?.setTempo(percent / 100)
+    setTempo(percent)
+  }
+
   if (error) return <p className="workspace__message">{error}</p>
   if (!project) return <p className="workspace__message">Загрузка...</p>
 
@@ -177,7 +186,37 @@ export default function WorkspacePage() {
         <button className="workspace__button" type="button" onClick={toggleLoop}>
           {loopEnabled ? 'Выключить луп' : 'Включить луп'}
         </button>
+        <button
+          className="workspace__button"
+          type="button"
+          disabled={duration === 0}
+          aria-haspopup="dialog"
+          onClick={() => bpmRef.current?.showModal()}
+        >
+          BPM
+        </button>
       </div>
+
+      <dialog className="workspace__bpm" ref={bpmRef} aria-label="BPM">
+        <label>
+          Скорость: {tempo}%
+          <input
+            type="range"
+            min={70}
+            max={130}
+            value={tempo}
+            onChange={(event) => changeTempo(event.currentTarget.valueAsNumber)}
+          />
+        </label>
+        <div className="modal__actions">
+          <button className="modal__btn" type="button" onClick={() => changeTempo(100)}>
+            Сброс
+          </button>
+          <button className="modal__btn" type="button" onClick={() => bpmRef.current?.close()}>
+            Закрыть
+          </button>
+        </div>
+      </dialog>
     </main>
   )
 }

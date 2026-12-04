@@ -67,6 +67,25 @@
   cursor: pointer;
 }
 
+.workspace__bpm {
+  padding: 20px;
+  border: var(--border-card);
+  border-radius: var(--radius-field);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.workspace__bpm::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.workspace__bpm input {
+  display: block;
+  width: 220px;
+  margin: 12px 0;
+  accent-color: var(--color-accent);
+}
+
 .workspace__message {
   padding: 32px;
 }
