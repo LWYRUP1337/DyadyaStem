@@ -29,6 +29,7 @@ const WAVEFORM_POINTS = 1000
 const LOOP_CROSSFADE = 0.01
 const LOOP_SCHEDULE_AHEAD = 1.5
 const LOOP_SCHEDULE_INTERVAL = 250
+const VOLUME_SMOOTHING = 0.005
 
 class AudioTrack {
   readonly id: string
@@ -108,7 +109,7 @@ class AudioTrack {
   }
 
   setGain(value: number): void {
-    this.gain.gain.setValueAtTime(value, this.context.currentTime)
+    this.gain.gain.setTargetAtTime(value, this.context.currentTime, VOLUME_SMOOTHING)
   }
 
   setPlaybackRate(rate: number, when: number): void {
@@ -173,6 +174,7 @@ export class AudioEngine {
   private soundTouch: SoundTouchNode | null = null
   private rate = 1
   private playing = false
+  private playRequest = 0
   private startedAt = 0
   private pausedAt = 0
   private loop: LoopRange | null = null
@@ -221,7 +223,9 @@ export class AudioEngine {
     if (this.playing || this.duration === 0) return
     if (this.pausedAt >= this.duration) this.pausedAt = 0
 
+    const request = ++this.playRequest
     await this.context.resume()
+    if (request !== this.playRequest || this.context.state === 'closed') return
 
     const when = this.context.currentTime + 0.02
     this.startedAt = when
@@ -236,6 +240,7 @@ export class AudioEngine {
   }
 
   pause(): void {
+    this.playRequest += 1
     if (!this.playing) return
 
     this.pausedAt = this.getPosition()
@@ -313,6 +318,10 @@ export class AudioEngine {
     return this.rate
   }
 
+  get isPlaying(): boolean {
+    return this.playing
+  }
+
   setSpeedRamp(config: SpeedRampConfig | null): void {
     const current = this.currentLoopPass()
     this.speedRamp = config
@@ -376,7 +385,7 @@ export class AudioEngine {
 
   setMasterVolume(volume: number): void {
     const nextVolume = this.clampVolume(volume)
-    this.masterGain.gain.setValueAtTime(nextVolume, this.context.currentTime)
+    this.masterGain.gain.setTargetAtTime(nextVolume, this.context.currentTime, VOLUME_SMOOTHING)
   }
 
   setTrackVolume(id: string, volume: number): void {
@@ -414,6 +423,7 @@ export class AudioEngine {
   }
 
   private stopSources(): void {
+    this.playRequest += 1
     if (this.loopTimer !== null) {
       window.clearInterval(this.loopTimer)
       this.loopTimer = null

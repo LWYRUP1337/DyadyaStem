@@ -4,8 +4,51 @@
   padding: 32px;
 }
 
+.workspace--sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: 24px;
+  align-items: start;
+}
+
+.workspace__body,
+.workspace__sidebar {
+  min-width: 0;
+}
+
+.workspace__sidebar .fragments {
+  width: 100%;
+  min-height: 0;
+  border: var(--border-card);
+  border-radius: var(--radius-field);
+  background: var(--color-card);
+  color: var(--color-text);
+}
+
+.workspace__sidebar .fragments__info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace__sidebar .fragments__range {
+  padding-left: 0;
+}
+
+.workspace__sidebar .fragments__edit {
+  max-width: 100%;
+}
+
+.workspace__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
 .workspace__title {
-  margin: 0 0 32px;
+  min-width: 0;
+  margin: 0;
 }
 
 .workspace__title-label {
@@ -34,9 +77,58 @@
 
 .workspace__track {
   display: grid;
-  grid-template-columns: 90px 1fr;
+  grid-template-columns: 100px minmax(0, 1fr);
   align-items: center;
   gap: 16px;
+}
+
+.workspace__mix {
+  display: grid;
+  gap: 4px;
+}
+
+.workspace__mix-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.workspace__mix-buttons button {
+  padding: 3px 6px;
+  border: 1px solid var(--color-border-card);
+  border-radius: 6px;
+  background: var(--color-field);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.workspace__mix-buttons button:hover,
+.workspace__mix-buttons button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.workspace__mix input,
+.workspace__master input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.workspace__master {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  max-width: 330px;
+  margin-bottom: 20px;
+  font-size: 13px;
+}
+
+.workspace__master input {
+  min-width: 0;
 }
 
 .workspace__track-name {
@@ -48,9 +140,14 @@
   margin-top: 32px;
 }
 
-.workspace__loop > span {
+.workspace__loop-range {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.workspace__loop-save {
+  display: block;
+  margin: 12px 0 0 auto;
 }
 
 .workspace__controls {
@@ -124,4 +221,28 @@
 
 .workspace__message {
   padding: 32px;
+}
+
+.workspace__error {
+  color: var(--color-error);
+}
+
+@media (max-width: 780px) {
+  .workspace--sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace__sidebar {
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .workspace {
+    padding: 16px;
+  }
+
+  .workspace__heading {
+    flex-wrap: wrap;
+  }
 }

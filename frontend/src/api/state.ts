@@ -1,5 +1,6 @@
 import type { WorkspaceState } from '../types'
 import { HttpError, request, USE_MOCKS } from './client'
+import { getFragment } from './fragments'
 
 type Changes = Partial<Omit<WorkspaceState, 'active_fragment_id'>>
 type Patch = Changes & Pick<WorkspaceState, 'active_fragment_id'>
@@ -24,22 +25,28 @@ const SAVE_DELAY = 1500
 export function workspaceState(projectId: string) {
   const path = `/projects/${projectId}/state`
   const key = `workspace:${USE_MOCKS ? 'mock' : 'api'}:${projectId}`
+  const mockStates = new Map<string | null, WorkspaceState>()
   let state = initialState
   let pending: Patch | null = null
   let timer: number | undefined
-  let saving = false
-  let queued: boolean | undefined
+  let saving: Promise<boolean> | null = null
 
   function readBackup(): Backup | null {
     try {
       const saved = localStorage.getItem(key)
-      return saved ? JSON.parse(saved) as Backup : null
+      const backup = saved ? JSON.parse(saved) as Backup : null
+      if (USE_MOCKS && backup?.state.active_fragment_id) {
+        const draft = localStorage.getItem(`${key}:draft`)
+        return draft ? { state: JSON.parse(draft) as WorkspaceState, pending: null } : null
+      }
+      return backup
     } catch {
       return null
     }
   }
 
   function writeBackup() {
+    if (USE_MOCKS && state.active_fragment_id !== null) return
     try {
       localStorage.setItem(key, JSON.stringify({ state, pending }))
     } catch {
@@ -81,16 +88,23 @@ export function workspaceState(projectId: string) {
     schedule()
   }
 
-  async function flush(keepalive = false): Promise<void> {
+  async function flush(keepalive = false): Promise<boolean> {
     window.clearTimeout(timer)
-    if (!pending) return
-    if (saving) {
-      queued = keepalive || queued === true
-      return
+    while (saving) {
+      if (!(await saving)) return false
     }
+    if (!pending) return true
 
     const sent = pending
-    saving = true
+    saving = save(sent, keepalive)
+    try {
+      return await saving
+    } finally {
+      saving = null
+    }
+  }
+
+  async function save(sent: Patch, keepalive: boolean): Promise<boolean> {
     try {
       if (!USE_MOCKS) {
         await request<WorkspaceState>(path, {
@@ -103,20 +117,50 @@ export function workspaceState(projectId: string) {
         pending = null
         writeBackup()
       }
+      return true
     } catch {
-      return
-    } finally {
-      saving = false
-      const next = queued
-      queued = undefined
-      if (next !== undefined && pending !== sent) void flush(next)
+      return false
     }
+  }
+
+  async function activate(fragmentId: string | null, deleted = false): Promise<WorkspaceState> {
+    if (deleted) {
+      window.clearTimeout(timer)
+      pending = null
+      await saving
+      writeBackup()
+    } else if (!(await flush())) {
+      throw new Error('Не удалось сохранить текущие настройки')
+    }
+
+    if (USE_MOCKS) {
+      if (deleted) mockStates.delete(state.active_fragment_id)
+      else mockStates.set(state.active_fragment_id, state)
+
+      const saved = mockStates.get(fragmentId)
+      if (saved || fragmentId === null) {
+        state = saved ?? initialState
+      } else {
+        const fragment = await getFragment(projectId, fragmentId)
+        const { master_volume, tempo_ratio, stem_volumes, loop_start, loop_end, speed_ramp_config } = fragment
+        state = { active_fragment_id: fragmentId, master_volume, tempo_ratio, stem_volumes, loop_start, loop_end, speed_ramp_config }
+      }
+    } else {
+      if (fragmentId !== null) await getFragment(projectId, fragmentId)
+      state = await request<WorkspaceState>(path, {
+        method: 'PATCH',
+        body: JSON.stringify({ active_fragment_id: fragmentId }),
+      })
+    }
+    writeBackup()
+    return state
   }
 
   return {
     load,
     update,
     flush,
+    activate,
     get activeFragmentId() { return state.active_fragment_id },
   }
 }
