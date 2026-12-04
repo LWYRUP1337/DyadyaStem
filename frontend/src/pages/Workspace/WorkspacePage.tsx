@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { getProject } from '../../api/projects'
 import { AudioEngine } from '../../audio/AudioEngine'
+import LoopTimeline from '../../components/player/LoopTimeline'
 import Waveform from '../../components/player/Waveform'
 import type { ProjectDetail } from '../../types'
 import './WorkspacePage.css'
@@ -9,11 +10,15 @@ import './WorkspacePage.css'
 export default function WorkspacePage() {
   const { id } = useParams()
   const engineRef = useRef<AudioEngine | null>(null)
+  const loopUpdateTimerRef = useRef<number | null>(null)
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({})
   const [duration, setDuration] = useState(0)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [loopEnabled, setLoopEnabled] = useState(false)
+  const [loopStart, setLoopStart] = useState(0)
+  const [loopEnd, setLoopEnd] = useState(1)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -40,6 +45,7 @@ export default function WorkspacePage() {
           ),
         )
         setDuration(engine.duration)
+        setLoopEnd(Math.min(10, engine.duration))
       })
       .catch(() => {
         if (!cancelled) setError('Не удалось загрузить дорожки')
@@ -54,6 +60,9 @@ export default function WorkspacePage() {
     return () => {
       cancelled = true
       window.clearInterval(positionTimer)
+      if (loopUpdateTimerRef.current !== null) {
+        window.clearTimeout(loopUpdateTimerRef.current)
+      }
       engineRef.current = null
       void engine.destroy()
     }
@@ -78,6 +87,37 @@ export default function WorkspacePage() {
 
     await engine.seek(nextPosition)
     setPosition(engine.getPosition())
+  }
+
+  const toggleLoop = async () => {
+    const engine = engineRef.current
+    if (!engine || duration < 1) return
+
+    if (loopEnabled) {
+      if (loopUpdateTimerRef.current !== null) {
+        window.clearTimeout(loopUpdateTimerRef.current)
+        loopUpdateTimerRef.current = null
+      }
+      await engine.clearLoop()
+      setLoopEnabled(false)
+    } else {
+      await engine.setLoop(loopStart, loopEnd)
+      setLoopEnabled(true)
+    }
+  }
+
+  const changeLoop = (start: number, end: number) => {
+    setLoopStart(start)
+    setLoopEnd(end)
+
+    if (!loopEnabled) return
+    if (loopUpdateTimerRef.current !== null) {
+      window.clearTimeout(loopUpdateTimerRef.current)
+    }
+    loopUpdateTimerRef.current = window.setTimeout(() => {
+      loopUpdateTimerRef.current = null
+      void engineRef.current?.setLoop(start, end)
+    }, 100)
   }
 
   if (error) return <p className="workspace__message">{error}</p>
@@ -116,9 +156,28 @@ export default function WorkspacePage() {
         ))}
       </div>
 
-      <button className="workspace__play" type="button" onClick={togglePlayback}>
-        {playing ? 'Пауза' : 'Воспроизвести'}
-      </button>
+      {loopEnabled && (
+        <div className="workspace__loop">
+          <span>
+            {loopStart.toFixed(2)}–{loopEnd.toFixed(2)} с
+          </span>
+          <LoopTimeline
+            duration={duration}
+            start={loopStart}
+            end={loopEnd}
+            onChange={changeLoop}
+          />
+        </div>
+      )}
+
+      <div className="workspace__controls">
+        <button className="workspace__button" type="button" onClick={togglePlayback}>
+          {playing ? 'Пауза' : 'Воспроизвести'}
+        </button>
+        <button className="workspace__button" type="button" onClick={toggleLoop}>
+          {loopEnabled ? 'Выключить луп' : 'Включить луп'}
+        </button>
+      </div>
     </main>
   )
 }
