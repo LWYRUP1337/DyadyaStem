@@ -1,5 +1,6 @@
 import { SoundTouchNode } from '@soundtouchjs/audio-worklet'
 import processorUrl from '@soundtouchjs/audio-worklet/processor?url'
+import type { SpeedRampConfig } from '../types'
 
 export interface AudioTrackSource {
   id: string
@@ -11,6 +12,17 @@ export const MIN_LOOP_DURATION = 1
 interface LoopRange {
   start: number
   end: number
+}
+
+interface LoopPass {
+  when: number
+  offset: number
+  rateAt: number
+  entryRate: number
+  rate: number
+  nextAt: number
+  repetitions: number
+  full: boolean
 }
 
 const WAVEFORM_POINTS = 1000
@@ -25,7 +37,7 @@ class AudioTrack {
   private readonly gain: GainNode
   private buffer: AudioBuffer | null = null
   private peaks: Float32Array = new Float32Array()
-  private readonly sources = new Map<AudioBufferSourceNode, GainNode | null>()
+  private readonly sources = new Map<AudioBufferSourceNode, { when: number; gain?: GainNode }>()
 
   volume = 1
   muted = false
@@ -56,54 +68,43 @@ class AudioTrack {
     source.buffer = this.buffer
     source.playbackRate.value = rate
     source.connect(this.gain)
-    this.sources.set(source, null)
+    this.sources.set(source, { when })
     source.onended = () => this.removeSource(source)
     source.start(when, offset)
   }
 
-  startLoopSegment(
-    when: number,
-    offset: number,
-    duration: number,
-    fadeIn: number,
-    fadeOut: number,
-    rate: number,
-  ): void {
+  startLoopSegment(pass: LoopPass, duration: number, endTime: number): void {
     if (!this.buffer) return
 
     const source = this.context.createBufferSource()
     const segmentGain = this.context.createGain()
-    const endTime = when + duration / rate
-    const fadeInDuration = Math.min(fadeIn, duration / 2) / rate
-    const fadeOutDuration = Math.min(fadeOut, duration / 2) / rate
+    const { when, offset, rateAt, entryRate, rate, nextAt } = pass
 
     source.buffer = this.buffer
-    source.playbackRate.value = rate
+    source.playbackRate.value = entryRate
+    if (rate !== entryRate) source.playbackRate.setValueAtTime(rate, rateAt)
     source.connect(segmentGain)
     segmentGain.connect(this.gain)
 
-    segmentGain.gain.setValueAtTime(fadeInDuration > 0 ? 0 : 1, when)
-    if (fadeInDuration > 0) {
-      segmentGain.gain.linearRampToValueAtTime(1, when + fadeInDuration)
+    if (rateAt > when) {
+      segmentGain.gain.setValueAtTime(0, when)
+      segmentGain.gain.linearRampToValueAtTime(1, rateAt)
     }
-    if (fadeOutDuration > 0) {
-      segmentGain.gain.setValueAtTime(1, endTime - fadeOutDuration)
-      segmentGain.gain.linearRampToValueAtTime(0, endTime)
-    }
+    segmentGain.gain.setValueAtTime(1, nextAt)
+    segmentGain.gain.linearRampToValueAtTime(0, endTime)
 
-    this.sources.set(source, segmentGain)
+    this.sources.set(source, { when, gain: segmentGain })
     source.onended = () => this.removeSource(source)
     source.start(when, offset, duration)
   }
 
-  stop(): void {
-    this.sources.forEach((segmentGain, source) => {
+  stop(from = -Infinity): void {
+    this.sources.forEach(({ when }, source) => {
+      if (when < from) return
       source.onended = null
       source.stop()
-      source.disconnect()
-      segmentGain?.disconnect()
+      this.removeSource(source)
     })
-    this.sources.clear()
   }
 
   setGain(value: number): void {
@@ -158,9 +159,8 @@ class AudioTrack {
   }
 
   private removeSource(source: AudioBufferSourceNode): void {
-    const segmentGain = this.sources.get(source)
     source.disconnect()
-    segmentGain?.disconnect()
+    this.sources.get(source)?.gain?.disconnect()
     this.sources.delete(source)
   }
 }
@@ -176,7 +176,10 @@ export class AudioEngine {
   private startedAt = 0
   private pausedAt = 0
   private loop: LoopRange | null = null
-  private nextLoopTime = 0
+  private speedRamp: SpeedRampConfig | null = null
+  private repetitions = 0
+  private resumeFullPass = false
+  private readonly loopPasses: LoopPass[] = []
   private loopTimer: number | null = null
 
   constructor() {
@@ -192,6 +195,8 @@ export class AudioEngine {
     this.tracks.clear()
     this.pausedAt = 0
     this.loop = null
+    this.repetitions = 0
+    this.resumeFullPass = false
 
     if (!this.soundTouch) {
       await SoundTouchNode.register(this.context, processorUrl)
@@ -221,6 +226,8 @@ export class AudioEngine {
     const when = this.context.currentTime + 0.02
     this.startedAt = when
     if (this.loop) {
+      this.rate = Math.min(this.rate, this.rampLimit)
+      this.soundTouch?.playbackRate.setValueAtTime(this.rate, when)
       this.startLoop(when)
     } else {
       this.tracks.forEach((track) => track.start(when, this.pausedAt, this.rate))
@@ -232,11 +239,13 @@ export class AudioEngine {
     if (!this.playing) return
 
     this.pausedAt = this.getPosition()
+    this.resumeFullPass = this.loopPasses[0]?.full ?? false
     this.stopSources()
     this.playing = false
   }
 
   async seek(position: number): Promise<void> {
+    this.getPosition()
     const nextPosition = this.loop
       ? this.normalizeLoopPosition(position)
       : Math.min(Math.max(position, 0), this.duration)
@@ -245,6 +254,8 @@ export class AudioEngine {
     this.stopSources()
     this.playing = false
     this.pausedAt = nextPosition
+    this.repetitions = 0
+    this.resumeFullPass = false
 
     if (wasPlaying && nextPosition < this.duration) await this.play()
   }
@@ -252,16 +263,15 @@ export class AudioEngine {
   getPosition(): number {
     if (!this.playing) return this.pausedAt
 
-    const elapsed = Math.max(0, this.context.currentTime - this.startedAt) * this.rate
-    if (this.loop) {
-      const firstCycle = this.loop.end - this.pausedAt - LOOP_CROSSFADE
-
-      if (elapsed < firstCycle) return this.pausedAt + elapsed
-
-      const cycleDuration = this.loop.end - this.loop.start - LOOP_CROSSFADE
-      return this.loop.start + ((elapsed - firstCycle) % cycleDuration)
+    const now = this.context.currentTime
+    const pass = this.currentLoopPass()
+    if (pass && this.loop) {
+      const overlap = Math.max(0, Math.min(now, pass.rateAt) - pass.when)
+      const elapsed = Math.max(0, now - pass.rateAt)
+      return Math.min(this.loop.end, pass.offset + overlap * pass.entryRate + elapsed * pass.rate)
     }
 
+    const elapsed = Math.max(0, now - this.startedAt) * this.rate
     const position = this.pausedAt + elapsed
     if (position >= this.duration) {
       this.pausedAt = this.duration
@@ -274,22 +284,49 @@ export class AudioEngine {
   }
 
   setTempo(rate: number): void {
-    if (!Number.isFinite(rate) || rate <= 0 || rate === this.rate) return
+    if (!Number.isFinite(rate) || rate <= 0) return
 
     const position = this.getPosition()
+    if (this.loop) rate = Math.min(rate, this.rampLimit)
+    if (rate === this.rate) return
     const when = this.context.currentTime
     this.rate = rate
-    this.soundTouch?.playbackRate.setValueAtTime(rate, when)
-    if (!this.playing) return
 
-    this.pausedAt = position
-    this.startedAt = Math.max(this.startedAt, when)
-    if (this.loop) {
+    if (this.playing && this.loop) {
+      this.pausedAt = position
+      this.resumeFullPass = this.loopPasses[0]?.full ?? false
       this.stopSources()
-      this.startLoop(this.startedAt)
-    } else {
+      this.startLoop(Math.max(this.startedAt, when))
+      return
+    }
+
+    this.soundTouch?.playbackRate.setValueAtTime(rate, when)
+    if (this.playing) {
+      this.pausedAt = position
+      this.startedAt = Math.max(this.startedAt, when)
       this.tracks.forEach((track) => track.setPlaybackRate(rate, when))
     }
+  }
+
+  get tempo(): number {
+    this.currentLoopPass()
+    return this.rate
+  }
+
+  setSpeedRamp(config: SpeedRampConfig | null): void {
+    const current = this.currentLoopPass()
+    this.speedRamp = config
+    this.repetitions = 0
+    if (!current) return
+
+    current.repetitions = 0
+    const next = this.loopPasses[1]
+    if (next) {
+      this.tracks.forEach((track) => track.stop(next.when))
+      this.soundTouch?.playbackRate.cancelScheduledValues(next.when)
+      this.loopPasses.length = 1
+    }
+    this.scheduleLoopSegments()
   }
 
   async setLoop(start: number, end: number): Promise<void> {
@@ -303,6 +340,8 @@ export class AudioEngine {
     this.stopSources()
     this.playing = false
     this.loop = { start, end }
+    this.repetitions = 0
+    this.resumeFullPass = false
     this.pausedAt =
       currentPosition >= start && currentPosition < end - LOOP_CROSSFADE
         ? currentPosition
@@ -320,6 +359,8 @@ export class AudioEngine {
     this.stopSources()
     this.playing = false
     this.loop = null
+    this.repetitions = 0
+    this.resumeFullPass = false
     this.pausedAt = currentPosition
 
     if (wasPlaying) await this.play()
@@ -378,26 +419,26 @@ export class AudioEngine {
       this.loopTimer = null
     }
     this.tracks.forEach((track) => track.stop())
+    this.loopPasses.length = 0
+    const now = this.context.currentTime
+    this.soundTouch?.playbackRate.cancelScheduledValues(now)
+    this.soundTouch?.playbackRate.setValueAtTime(this.rate, now)
   }
 
   private startLoop(when: number): void {
     if (!this.loop) return
 
     this.pausedAt = this.normalizeLoopPosition(this.pausedAt)
-    const firstDuration = this.loop.end - this.pausedAt
+    this.schedulePass({
+      when,
+      offset: this.pausedAt,
+      rateAt: when,
+      entryRate: this.rate,
+      rate: this.rate,
+      repetitions: this.repetitions,
+      full: this.resumeFullPass || this.pausedAt === this.loop.start,
+    }, this.loop.end)
 
-    this.tracks.forEach((track) =>
-      track.startLoopSegment(
-        when,
-        this.pausedAt,
-        firstDuration,
-        0,
-        LOOP_CROSSFADE,
-        this.rate,
-      ),
-    )
-
-    this.nextLoopTime = when + (firstDuration - LOOP_CROSSFADE) / this.rate
     this.scheduleLoopSegments()
     this.loopTimer = window.setInterval(
       () => this.scheduleLoopSegments(),
@@ -406,26 +447,64 @@ export class AudioEngine {
   }
 
   private scheduleLoopSegments(): void {
-    if (!this.loop) return
+    const loop = this.loop
+    if (!loop) return
 
-    const duration = this.loop.end - this.loop.start
-    const cycleDuration = (duration - LOOP_CROSSFADE) / this.rate
+    this.currentLoopPass()
+    let previous = this.loopPasses[this.loopPasses.length - 1]
     const scheduleUntil = this.context.currentTime + LOOP_SCHEDULE_AHEAD
+    const ramp = this.speedRamp
 
-    while (this.nextLoopTime < scheduleUntil) {
-      const when = this.nextLoopTime
-      this.tracks.forEach((track) =>
-        track.startLoopSegment(
-          when,
-          this.loop!.start,
-          duration,
-          LOOP_CROSSFADE,
-          LOOP_CROSSFADE,
-          this.rate,
-        ),
-      )
-      this.nextLoopTime += cycleDuration
+    while (previous.nextAt < scheduleUntil) {
+      const when = previous.nextAt
+      const repetitions = previous.repetitions + Number(previous.full)
+      const step = ramp && previous.full && repetitions % ramp.repeats_to_speedup === 0
+        ? ramp.step_percent / 100
+        : 0
+
+      previous = this.schedulePass({
+        when,
+        offset: loop.start,
+        rateAt: when + LOOP_CROSSFADE / previous.rate,
+        entryRate: previous.rate,
+        rate: Math.min(this.rampLimit, previous.rate + step),
+        repetitions,
+        full: true,
+      }, loop.end)
     }
+  }
+
+  private schedulePass(pass: Omit<LoopPass, 'nextAt'>, end: number): LoopPass {
+    const duration = end - pass.offset
+    const overlap = (pass.rateAt - pass.when) * pass.entryRate
+    const endTime = pass.rateAt + (duration - overlap) / pass.rate
+    const nextAt = endTime - LOOP_CROSSFADE / pass.rate
+    const scheduled = { ...pass, nextAt }
+
+    this.loopPasses.push(scheduled)
+    this.tracks.forEach((track) => track.startLoopSegment(scheduled, duration, endTime))
+    if (pass.rate !== pass.entryRate) {
+      this.soundTouch?.playbackRate.setValueAtTime(pass.rate, pass.rateAt)
+    }
+    return scheduled
+  }
+
+  private currentLoopPass(): LoopPass | undefined {
+    const now = this.context.currentTime
+    while (this.loopPasses.length > 1 && this.loopPasses[1].when <= now) {
+      this.loopPasses.shift()
+    }
+
+    const pass = this.loopPasses[0]
+    if (pass) {
+      this.rate = now < pass.rateAt ? pass.entryRate : pass.rate
+      this.repetitions = pass.repetitions
+    }
+    return pass
+  }
+
+  private get rampLimit(): number {
+    return this.speedRamp ? this.speedRamp.max_percent / 100 : Infinity
   }
 
   private normalizeLoopPosition(position: number): number {

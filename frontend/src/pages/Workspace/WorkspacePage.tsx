@@ -4,8 +4,9 @@ import { getProject } from '../../api/projects'
 import { workspaceState } from '../../api/state'
 import { AudioEngine, MIN_LOOP_DURATION } from '../../audio/AudioEngine'
 import LoopTimeline from '../../components/player/LoopTimeline'
+import SpeedRampPopup from '../../components/player/SpeedRampPopup'
 import Waveform from '../../components/player/Waveform'
-import type { ProjectDetail } from '../../types'
+import type { ProjectDetail, SpeedRampConfig } from '../../types'
 import '../../components/common/ConfirmModal.css'
 import './WorkspacePage.css'
 
@@ -15,6 +16,7 @@ export default function WorkspacePage() {
   const stateRef = useRef<ReturnType<typeof workspaceState> | null>(null)
   const loopUpdateTimerRef = useRef<number | null>(null)
   const bpmRef = useRef<HTMLDialogElement>(null)
+  const tempoRef = useRef(1)
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({})
   const [duration, setDuration] = useState(0)
@@ -24,7 +26,15 @@ export default function WorkspacePage() {
   const [loopStart, setLoopStart] = useState(0)
   const [loopEnd, setLoopEnd] = useState(1)
   const [tempo, setTempo] = useState(100)
+  const [speedRamp, setSpeedRamp] = useState<SpeedRampConfig | null>(null)
   const [error, setError] = useState('')
+
+  const syncTempo = (ratio: number) => {
+    if (tempoRef.current === ratio) return
+    tempoRef.current = ratio
+    setTempo(ratio * 100)
+    stateRef.current?.update({ tempo_ratio: ratio })
+  }
 
   useEffect(() => {
     if (!id) return
@@ -33,11 +43,13 @@ export default function WorkspacePage() {
     const settings = workspaceState(id)
     engineRef.current = engine
     stateRef.current = settings
+    tempoRef.current = engine.tempo
     setProject(null)
     setDuration(0)
     setPosition(0)
     setPlaying(false)
     setLoopEnabled(false)
+    setSpeedRamp(null)
     setError('')
     let cancelled = false
 
@@ -70,6 +82,7 @@ export default function WorkspacePage() {
 
       const tempoRatio = Math.min(8, Math.max(0.1, state.tempo_ratio))
       engine.setTempo(tempoRatio)
+      engine.setSpeedRamp(state.speed_ramp_config)
       engine.setMasterVolume(state.master_volume)
       for (const track of loadedProject.tracks) {
         const mix = state.stem_volumes?.[track.stem_type]
@@ -98,7 +111,9 @@ export default function WorkspacePage() {
         ),
       )
       setDuration(engine.duration)
+      tempoRef.current = tempoRatio
       setTempo(tempoRatio * 100)
+      setSpeedRamp(state.speed_ramp_config)
       setProject(loadedProject)
     }
 
@@ -116,6 +131,7 @@ export default function WorkspacePage() {
     const positionTimer = window.setInterval(() => {
       const nextPosition = engine.getPosition()
       setPosition(nextPosition)
+      syncTempo(engine.tempo)
       if (engine.duration > 0 && nextPosition >= engine.duration) setPlaying(false)
     }, 50)
 
@@ -194,10 +210,16 @@ export default function WorkspacePage() {
   }
 
   const changeTempo = (percent: number) => {
-    const ratio = percent / 100
-    engineRef.current?.setTempo(ratio)
-    setTempo(percent)
-    stateRef.current?.update({ tempo_ratio: ratio })
+    const engine = engineRef.current
+    if (!engine) return
+    engine.setTempo(percent / 100)
+    syncTempo(engine.tempo)
+  }
+
+  const changeSpeedRamp = (config: SpeedRampConfig | null) => {
+    engineRef.current?.setSpeedRamp(config)
+    setSpeedRamp(config)
+    stateRef.current?.update({ speed_ramp_config: config })
   }
 
   if (error) return <p className="workspace__message">{error}</p>
@@ -206,6 +228,7 @@ export default function WorkspacePage() {
   const nameCharacters = Array.from(project.name)
   const isNameTruncated = nameCharacters.length > 18
   const displayName = isNameTruncated ? nameCharacters.slice(0, 15).join('') + '...' : project.name
+  const tempoPercent = Number(tempo.toFixed(2))
 
   return (
     <main className="workspace">
@@ -258,7 +281,7 @@ export default function WorkspacePage() {
           {loopEnabled ? 'Выключить луп' : 'Включить луп'}
         </button>
         <button
-          className="workspace__button"
+          className={tempoPercent === 100 ? 'workspace__button' : 'workspace__button workspace__button--active'}
           type="button"
           disabled={duration === 0}
           aria-haspopup="dialog"
@@ -266,15 +289,20 @@ export default function WorkspacePage() {
         >
           BPM
         </button>
+        <SpeedRampPopup
+          config={speedRamp}
+          disabled={duration < MIN_LOOP_DURATION}
+          onChange={changeSpeedRamp}
+        />
       </div>
 
-      <dialog className="workspace__bpm" ref={bpmRef} aria-label="BPM">
+      <dialog className="workspace__popup" ref={bpmRef} aria-label="BPM">
         <label>
-          Скорость: {Number(tempo.toFixed(2))}%
+          Скорость: {tempoPercent}%
           <input
             type="range"
             min={Math.min(70, Math.floor(tempo))}
-            max={Math.max(130, Math.ceil(tempo))}
+            max={loopEnabled && speedRamp ? speedRamp.max_percent : Math.max(130, Math.ceil(tempo))}
             value={tempo}
             onChange={(event) => changeTempo(event.currentTarget.valueAsNumber)}
           />
