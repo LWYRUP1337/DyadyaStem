@@ -3,7 +3,17 @@ export interface AudioTrackSource {
   url: string
 }
 
+export const MIN_LOOP_DURATION = 1
+
+interface LoopRange {
+  start: number
+  end: number
+}
+
 const WAVEFORM_POINTS = 1000
+const LOOP_CROSSFADE = 0.01
+const LOOP_SCHEDULE_AHEAD = 1.5
+const LOOP_SCHEDULE_INTERVAL = 250
 
 class AudioTrack {
   readonly id: string
@@ -12,7 +22,7 @@ class AudioTrack {
   private readonly gain: GainNode
   private buffer: AudioBuffer | null = null
   private peaks: Float32Array = new Float32Array()
-  private source: AudioBufferSourceNode | null = null
+  private readonly sources = new Map<AudioBufferSourceNode, GainNode | null>()
 
   volume = 1
   muted = false
@@ -42,16 +52,51 @@ class AudioTrack {
     const source = this.context.createBufferSource()
     source.buffer = this.buffer
     source.connect(this.gain)
+    this.sources.set(source, null)
+    source.onended = () => this.removeSource(source)
     source.start(when, offset)
-    this.source = source
+  }
+
+  startLoopSegment(
+    when: number,
+    offset: number,
+    duration: number,
+    fadeIn: number,
+    fadeOut: number,
+  ): void {
+    if (!this.buffer) return
+
+    const source = this.context.createBufferSource()
+    const segmentGain = this.context.createGain()
+    const fadeInDuration = Math.min(fadeIn, duration / 2)
+    const fadeOutDuration = Math.min(fadeOut, duration / 2)
+
+    source.buffer = this.buffer
+    source.connect(segmentGain)
+    segmentGain.connect(this.gain)
+
+    segmentGain.gain.setValueAtTime(fadeInDuration > 0 ? 0 : 1, when)
+    if (fadeInDuration > 0) {
+      segmentGain.gain.linearRampToValueAtTime(1, when + fadeInDuration)
+    }
+    if (fadeOutDuration > 0) {
+      segmentGain.gain.setValueAtTime(1, when + duration - fadeOutDuration)
+      segmentGain.gain.linearRampToValueAtTime(0, when + duration)
+    }
+
+    this.sources.set(source, segmentGain)
+    source.onended = () => this.removeSource(source)
+    source.start(when, offset, duration)
   }
 
   stop(): void {
-    if (!this.source) return
-
-    this.source.stop()
-    this.source.disconnect()
-    this.source = null
+    this.sources.forEach((segmentGain, source) => {
+      source.onended = null
+      source.stop()
+      source.disconnect()
+      segmentGain?.disconnect()
+    })
+    this.sources.clear()
   }
 
   setGain(value: number): void {
@@ -100,6 +145,13 @@ class AudioTrack {
 
     return peaks
   }
+
+  private removeSource(source: AudioBufferSourceNode): void {
+    const segmentGain = this.sources.get(source)
+    source.disconnect()
+    segmentGain?.disconnect()
+    this.sources.delete(source)
+  }
 }
 
 export class AudioEngine {
@@ -110,6 +162,11 @@ export class AudioEngine {
   private playing = false
   private startedAt = 0
   private pausedAt = 0
+  private loop: LoopRange | null = null
+  private loopAnchorTime = 0
+  private loopAnchorPosition = 0
+  private nextLoopTime = 0
+  private loopTimer: number | null = null
 
   constructor() {
     this.context = new AudioContext()
@@ -123,6 +180,7 @@ export class AudioEngine {
     this.tracks.forEach((track) => track.destroy())
     this.tracks.clear()
     this.pausedAt = 0
+    this.loop = null
 
     const loading = sources.map(async ({ id, url }) => {
       const track = new AudioTrack(id, this.context, this.masterGain)
@@ -141,8 +199,12 @@ export class AudioEngine {
     await this.context.resume()
 
     const when = this.context.currentTime + 0.02
-    this.tracks.forEach((track) => track.start(when, this.pausedAt))
-    this.startedAt = when - this.pausedAt
+    if (this.loop) {
+      this.startLoop(when)
+    } else {
+      this.tracks.forEach((track) => track.start(when, this.pausedAt))
+      this.startedAt = when - this.pausedAt
+    }
     this.playing = true
   }
 
@@ -155,7 +217,9 @@ export class AudioEngine {
   }
 
   async seek(position: number): Promise<void> {
-    const nextPosition = Math.min(Math.max(position, 0), this.duration)
+    const nextPosition = this.loop
+      ? this.normalizeLoopPosition(position)
+      : Math.min(Math.max(position, 0), this.duration)
     const wasPlaying = this.playing
 
     this.stopSources()
@@ -168,6 +232,16 @@ export class AudioEngine {
   getPosition(): number {
     if (!this.playing) return this.pausedAt
 
+    if (this.loop) {
+      const elapsed = Math.max(0, this.context.currentTime - this.loopAnchorTime)
+      const firstCycle = this.loop.end - this.loopAnchorPosition - LOOP_CROSSFADE
+
+      if (elapsed < firstCycle) return this.loopAnchorPosition + elapsed
+
+      const cycleDuration = this.loop.end - this.loop.start - LOOP_CROSSFADE
+      return this.loop.start + ((elapsed - firstCycle) % cycleDuration)
+    }
+
     const position = Math.max(0, this.context.currentTime - this.startedAt)
     if (position >= this.duration) {
       this.pausedAt = this.duration
@@ -177,6 +251,39 @@ export class AudioEngine {
     }
 
     return position
+  }
+
+  async setLoop(start: number, end: number): Promise<void> {
+    if (start < 0 || end > this.duration || end - start < MIN_LOOP_DURATION) {
+      throw new Error('Некорректные точки A/B')
+    }
+
+    const wasPlaying = this.playing
+    const currentPosition = this.getPosition()
+
+    this.stopSources()
+    this.playing = false
+    this.loop = { start, end }
+    this.pausedAt =
+      currentPosition >= start && currentPosition < end - LOOP_CROSSFADE
+        ? currentPosition
+        : start
+
+    if (wasPlaying) await this.play()
+  }
+
+  async clearLoop(): Promise<void> {
+    if (!this.loop) return
+
+    const wasPlaying = this.playing
+    const currentPosition = this.getPosition()
+
+    this.stopSources()
+    this.playing = false
+    this.loop = null
+    this.pausedAt = currentPosition
+
+    if (wasPlaying) await this.play()
   }
 
   getPeaks(id: string): Float32Array {
@@ -225,7 +332,67 @@ export class AudioEngine {
   }
 
   private stopSources(): void {
+    if (this.loopTimer !== null) {
+      window.clearInterval(this.loopTimer)
+      this.loopTimer = null
+    }
     this.tracks.forEach((track) => track.stop())
+  }
+
+  private startLoop(when: number): void {
+    if (!this.loop) return
+
+    this.pausedAt = this.normalizeLoopPosition(this.pausedAt)
+    const firstDuration = this.loop.end - this.pausedAt
+
+    this.tracks.forEach((track) =>
+      track.startLoopSegment(
+        when,
+        this.pausedAt,
+        firstDuration,
+        0,
+        LOOP_CROSSFADE,
+      ),
+    )
+
+    this.loopAnchorTime = when
+    this.loopAnchorPosition = this.pausedAt
+    this.nextLoopTime = when + firstDuration - LOOP_CROSSFADE
+    this.scheduleLoopSegments()
+    this.loopTimer = window.setInterval(
+      () => this.scheduleLoopSegments(),
+      LOOP_SCHEDULE_INTERVAL,
+    )
+  }
+
+  private scheduleLoopSegments(): void {
+    if (!this.loop) return
+
+    const duration = this.loop.end - this.loop.start
+    const cycleDuration = duration - LOOP_CROSSFADE
+    const scheduleUntil = this.context.currentTime + LOOP_SCHEDULE_AHEAD
+
+    while (this.nextLoopTime < scheduleUntil) {
+      const when = this.nextLoopTime
+      this.tracks.forEach((track) =>
+        track.startLoopSegment(
+          when,
+          this.loop!.start,
+          duration,
+          LOOP_CROSSFADE,
+          LOOP_CROSSFADE,
+        ),
+      )
+      this.nextLoopTime += cycleDuration
+    }
+  }
+
+  private normalizeLoopPosition(position: number): number {
+    if (!this.loop) return position
+    if (position < this.loop.start || position >= this.loop.end - LOOP_CROSSFADE) {
+      return this.loop.start
+    }
+    return position
   }
 
   private applyTrackGains(): void {
