@@ -84,3 +84,25 @@ export async function parseImportFile(file: File): Promise<ImportRow[]> {
   if (rows.length > MAX_ROWS) throw new Error(`Больше ${MAX_ROWS} строк с данными`)
   return rows
 }
+
+export async function downloadTemplate() {
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('Проекты')
+  ws.addRow(['Название проекта', 'Название песни', 'Модель', 'Ссылка на mp3'])
+  ws.addRow(['Мой проект', 'Название песни', 'htdemucs', 'https://example.com/track.mp3'])
+  ws.columns.forEach((c) => (c.width = 28))
+  for (let r = 2; r <= 11; r++) {
+    ws.getCell(`C${r}`).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      formulae: ['"htdemucs,htdemucs_6s"'],
+    }
+  }
+  const buf = await wb.xlsx.writeBuffer()
+  const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'import-template.xlsx'
+  a.click()
+  URL.revokeObjectURL(url)
+}
