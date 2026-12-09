@@ -1,3 +1,4 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ProjectListItem } from '../../types'
 import './ProjectCard.css'
 
@@ -23,7 +24,7 @@ function formatCreated(iso: string): string {
 
 interface Props {
   project: ProjectListItem
-  onRename: () => void
+  onRename: (name: string) => Promise<void>
   onOpen: (id: string) => void
   onDelete: (id: string) => void
   onRetry: (id: string) => void
@@ -31,31 +32,111 @@ interface Props {
 
 export default function ProjectCard({ project, onOpen, onDelete, onRetry, onRename }: Props) {
   const { status } = project
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [nameError, setNameError] = useState('')
+  const editor = useRef<HTMLInputElement>(null)
+  const title = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  const errorId = useId()
+  const editing = draft !== null
+
+  useLayoutEffect(() => {
+    if (editing) {
+      editor.current?.focus()
+      editor.current?.select()
+    } else if (returnFocus.current) {
+      returnFocus.current = false
+      title.current?.focus()
+    }
+  }, [editing])
+
+  function finishEditing(focusTitle: boolean) {
+    returnFocus.current = focusTitle && document.activeElement === editor.current
+    setNameError('')
+    setDraft(null)
+  }
+
+  async function saveName(focusTitle: boolean) {
+    if (draft === null || saving) return
+    const name = draft.trim()
+    if (!name || name.length > 100) {
+      setNameError('Введите название от 1 до 100 символов')
+      return
+    }
+    if (name === project.name) {
+      finishEditing(focusTitle)
+      return
+    }
+
+    setSaving(true)
+    setNameError('')
+    try {
+      await onRename(name)
+      finishEditing(focusTitle)
+    } catch {
+      setNameError('Не удалось сохранить название. Попробуйте ещё раз.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <article className="card">
       <div
         className={`card__body ${status === 'ready' ? 'card__body--clickable' : ''}`}
-        onClick={() => status === 'ready' && onOpen(project.id)}
+        onClick={() => !editing && status === 'ready' && onOpen(project.id)}
       >
         <h3 className="card__name">
-          <button
-            className="card__rename-trigger"
-            type="button"
-            aria-haspopup="dialog"
-            title="Дважды нажмите, чтобы переименовать проект"
-            onClick={(event) => {
-              event.stopPropagation()
-              if (event.detail === 0) onRename()
-            }}
-            onDoubleClick={(event) => {
-              event.stopPropagation()
-              onRename()
-            }}
-          >
-            {project.name}
-          </button>
+          {draft === null ? (
+            <button
+              ref={title}
+              className="card__rename-trigger"
+              type="button"
+              title="Дважды нажмите, чтобы переименовать проект"
+              onClick={(event) => {
+                event.stopPropagation()
+                if (event.detail === 0) setDraft(project.name)
+              }}
+              onDoubleClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                setDraft(project.name)
+              }}
+            >
+              {project.name}
+            </button>
+          ) : (
+            <input
+              ref={editor}
+              className="card__name-input"
+              aria-label="Название проекта"
+              aria-describedby={nameError ? errorId : undefined}
+              aria-busy={saving}
+              maxLength={100}
+              readOnly={saving}
+              value={draft}
+              onChange={(event) => {
+                setNameError('')
+                setDraft(event.target.value)
+              }}
+              onClick={(event) => event.stopPropagation()}
+              onBlur={() => { void saveName(false) }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void saveName(true)
+                }
+                if (event.key === 'Escape' && !saving) {
+                  event.preventDefault()
+                  finishEditing(true)
+                }
+              }}
+            />
+          )}
         </h3>
+        {nameError && <p className="card__name-error" id={errorId} role="alert">{nameError}</p>}
 
         {status === 'ready' && <p className="card__meta">{formatDuration(project.duration_sec)}</p>}
         {status === 'processing' && (
