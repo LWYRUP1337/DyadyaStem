@@ -38,7 +38,24 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry, onRena
         className={`card__body ${status === 'ready' ? 'card__body--clickable' : ''}`}
         onClick={() => status === 'ready' && onOpen(project.id)}
       >
-        <h3 className="card__name">{project.name}</h3>
+        <h3 className="card__name">
+          <button
+            className="card__rename-trigger"
+            type="button"
+            aria-haspopup="dialog"
+            title="Дважды нажмите, чтобы переименовать проект"
+            onClick={(event) => {
+              event.stopPropagation()
+              if (event.detail === 0) onRename()
+            }}
+            onDoubleClick={(event) => {
+              event.stopPropagation()
+              onRename()
+            }}
+          >
+            {project.name}
+          </button>
+        </h3>
 
         {status === 'ready' && <p className="card__meta">{formatDuration(project.duration_sec)}</p>}
         {status === 'processing' && (
@@ -60,18 +77,6 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry, onRena
         <div className="card__footer">
           {project.model && <span className="card__badge">{stemsLabel(project.model)}</span>}
           <div className="card__actions">
-            <button
-              className="card__icon"
-              type="button"
-              aria-label="Переименовать проект"
-              title="Переименовать проект"
-              onClick={(event) => {
-                event.stopPropagation()
-                onRename()
-              }}
-            >
-              ✎
-            </button>
             {status === 'error' && (
               <button
                 className="card__icon"
