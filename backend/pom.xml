@@ -22,6 +22,7 @@
         <springdoc.version>3.2.0</springdoc.version>
         <embedded-postgres.version>2.2.2</embedded-postgres.version>
         <mp3agic.version>0.9.1</mp3agic.version>
+        <poi.version>6.0.0</poi.version>
         <archunit.version>1.4.1</archunit.version>
     </properties>
 
@@ -93,6 +94,11 @@
             <groupId>com.mpatric</groupId>
             <artifactId>mp3agic</artifactId>
             <version>${mp3agic.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>

@@ -16,6 +16,7 @@ import com.dyadyastem.service.StateService;
 import com.dyadyastem.web.dto.ProjectStateResponse;
 import com.dyadyastem.web.dto.StatePatchRequest;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
@@ -30,6 +31,7 @@ public class StateController {
         this.state = state;
     }
 
+    @Operation(operationId = "get")
     @GetMapping
     public ProjectStateResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return state.get(TokenService.userId(jwt), id);

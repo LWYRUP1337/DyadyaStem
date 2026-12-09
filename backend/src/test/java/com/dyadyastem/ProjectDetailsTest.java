@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -18,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URI;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,16 +30,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.dyadyastem.dao.ProjectDao;
 import com.dyadyastem.dao.UserDao;
 import com.dyadyastem.domain.User;
 import com.dyadyastem.queue.CeleryTaskQueue;
 import com.dyadyastem.security.TokenService;
+import com.dyadyastem.service.ProjectService;
 import com.dyadyastem.storage.StorageService;
 
 @AutoConfigureMockMvc
@@ -56,6 +62,12 @@ class ProjectDetailsTest extends PostgresTest {
     UserDao users;
     @Autowired
     TokenService tokens;
+    @Autowired
+    ProjectDao projects;
+    @Autowired
+    ProjectService projectService;
+    @Autowired
+    TransactionTemplate transactions;
 
     UUID userId;
     String token;
@@ -64,6 +76,67 @@ class ProjectDetailsTest extends PostgresTest {
     void newUser() {
         userId = newUserId();
         token = tokens.issue(userId);
+    }
+
+    @Test
+    void renamePersistsTrimmedNameInProjectDetailsAndList() throws Exception {
+        UUID id = insertProject(userId, "error", "Previous failure");
+
+        perform(patch("/projects/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"  Новое имя  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Новое имя"));
+
+        perform(get("/projects/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Новое имя"))
+                .andExpect(jsonPath("$.status").value("error"));
+        perform(get("/projects"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projects[0].name").value("Новое имя"))
+                .andExpect(jsonPath("$.projects[0].error_message").value("Previous failure"));
+        verify(queue, never()).processAudio(any());
+    }
+
+    @Test
+    void renameRejectsInvalidNamesAndForeignProjects() throws Exception {
+        UUID id = insertProject(userId, "processing", null);
+        for (String body : new String[] {"{}", "{\"name\":\"   \"}", "{\"name\":\"" + "a".repeat(101) + "\"}"}) {
+            perform(patch("/projects/{id}", id).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnprocessableContent());
+        }
+
+        UUID foreign = insertProject(newUserId(), "ready", null);
+        for (UUID unavailable : new UUID[] {foreign, UUID.randomUUID()}) {
+            perform(patch("/projects/{id}", unavailable).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Changed\"}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.detail").value("not_found"));
+        }
+        mvc.perform(patch("/projects/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Changed\"}"))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("select name from projects where id = ?", String.class, id)).isEqualTo("Проект");
+        assertThat(jdbc.queryForObject("select name from projects where id = ?", String.class, foreign)).isEqualTo("Проект");
+    }
+
+    @Test
+    void renamePreservesConcurrentWorkerUpdates() {
+        UUID id = insertProject(userId, "processing", null);
+
+        transactions.executeWithoutResult(transaction -> {
+            projects.findByIdAndUserId(id, userId).orElseThrow();
+            CompletableFuture.runAsync(() -> jdbc.update(
+                            "update projects set status = 'ready', duration_sec = 193 where id = ?", id))
+                    .orTimeout(10, TimeUnit.SECONDS).join();
+            projectService.rename(userId, id, "Готовый трек");
+        });
+
+        assertThat(jdbc.queryForMap("select name, status, duration_sec from projects where id = ?", id))
+                .containsEntry("name", "Готовый трек")
+                .containsEntry("status", "ready")
+                .containsEntry("duration_sec", 193);
     }
 
     @Test

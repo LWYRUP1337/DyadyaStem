@@ -12,6 +12,7 @@ S3_REGION = os.getenv("S3_REGION", "garage")
 
 
 MAX_DURATION_SEC = int(os.getenv("MAX_DURATION_SEC", "600"))
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "25"))
 
 
 DEMUCS_SEGMENT = os.getenv("DEMUCS_SEGMENT", "6")

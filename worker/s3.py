@@ -45,6 +45,10 @@ def upload(path: Path, key: str) -> None:
     _client().upload_file(str(path), config.S3_BUCKET, key, ExtraArgs={"ContentType": "audio/mpeg"})
 
 
+def delete(key: str) -> None:
+    _client().delete_object(Bucket=config.S3_BUCKET, Key=key)
+
+
 def list_objects(prefix: str = "") -> Iterator[dict]:
     for page in _client().get_paginator("list_objects_v2").paginate(Bucket=config.S3_BUCKET, Prefix=prefix):
         yield from page.get("Contents", [])
@@ -52,4 +56,4 @@ def list_objects(prefix: str = "") -> Iterator[dict]:
 
 def delete_prefix(prefix: str) -> None:
     for obj in list(list_objects(prefix)):
-        _client().delete_object(Bucket=config.S3_BUCKET, Key=obj["Key"])
+        delete(obj["Key"])

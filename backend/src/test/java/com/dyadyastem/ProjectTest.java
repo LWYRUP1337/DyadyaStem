@@ -131,6 +131,53 @@ class ProjectTest extends PostgresTest {
     }
 
     @Test
+    void createsProjectFromUrlAndQueuesItAfterCommit() throws Exception {
+        String url = "https://example.com/song.mp3?version=1";
+        AtomicReference<String> visibleWhenQueued = new AtomicReference<>();
+        doAnswer(invocation -> {
+            visibleWhenQueued.set(jdbc.queryForObject("select source_url from projects where id = ?",
+                    String.class, (UUID) invocation.getArgument(0)));
+            return null;
+        }).when(queue).processAudio(any());
+
+        UUID id = UUID.fromString(acceptedId(create(multipart("/projects")
+                .param("name", "Imported").param("model", "htdemucs_6s")
+                .param("song_title", "Song").param("source_url", url))));
+
+        assertThat(visibleWhenQueued.get()).isEqualTo(url);
+        assertThat(jdbc.queryForMap("select model, song_title, file_hash, source_file_key from projects where id = ?", id))
+                .containsEntry("model", "htdemucs_6s").containsEntry("song_title", "Song")
+                .containsEntry("file_hash", null).containsEntry("source_file_key", null);
+        assertThat(jdbc.queryForObject("select count(*) from project_states where project_id = ?", Long.class, id))
+                .isEqualTo(1);
+        verify(queue).processAudio(id);
+        verify(storage, never()).putMp3(anyString(), any(), anyLong());
+    }
+
+    @Test
+    void requiresExactlyOneSource() throws Exception {
+        create(multipart("/projects").param("name", "Imported").param("model", "htdemucs"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("exactly_one_source_required"));
+        create(upload(mp3(1)).param("source_url", "https://example.com/song.mp3"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("exactly_one_source_required"));
+        verifyNothingCreated();
+    }
+
+    @Test
+    void rejectsInvalidSourceUrls() throws Exception {
+        for (String url : new String[] {"", "ftp://example.com/song.mp3", "https:/song.mp3",
+                "https://user:password@example.com/song.mp3", "https://example.com/" + "a".repeat(2048)}) {
+            create(multipart("/projects").param("name", "Imported").param("model", "htdemucs")
+                            .param("source_url", url))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.detail").isString());
+        }
+        verifyNothingCreated();
+    }
+
+    @Test
     void rejectsFileThatIsNotMp3() throws Exception {
         create(upload("definitely not an mp3".getBytes()))
                 .andExpect(status().isBadRequest())
@@ -205,9 +252,6 @@ class ProjectTest extends PostgresTest {
         create(multipart("/projects").file(file(mp3)).param("name", "Untitled1").param("model", "mdx"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("model: invalid_value"));
-        create(multipart("/projects").param("name", "Untitled1").param("model", "htdemucs"))
-                .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("file: required"));
         verifyNothingCreated();
     }
 

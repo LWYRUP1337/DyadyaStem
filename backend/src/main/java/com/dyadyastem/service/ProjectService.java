@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.DigestInputStream;
@@ -38,6 +40,7 @@ import com.dyadyastem.domain.User;
 import com.dyadyastem.storage.StorageService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
 import com.dyadyastem.web.dto.ProjectDetails;
+import com.dyadyastem.web.dto.ProjectRenameResponse;
 import com.dyadyastem.web.dto.ProjectStatusResponse;
 import com.dyadyastem.web.dto.ProjectSummary;
 import com.dyadyastem.web.dto.TrackResponse;
@@ -72,7 +75,13 @@ public class ProjectService {
     }
 
     public ProjectCreatedResponse create(UUID userId, String name, String songTitle, SeparationModel model,
-            MultipartFile file) {
+            MultipartFile file, String sourceUrl) {
+        if ((file == null) == (sourceUrl == null)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "exactly_one_source_required");
+        }
+        if (file == null) {
+            return createFromUrl(userId, name, songTitle, model, validatedSourceUrl(sourceUrl));
+        }
         if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_mp3");
         }
@@ -94,14 +103,40 @@ public class ProjectService {
         }
     }
 
+    private ProjectCreatedResponse createFromUrl(UUID userId, String name, String songTitle, SeparationModel model,
+            String sourceUrl) {
+        return tx.execute(status -> {
+            User user = lockUser(userId);
+            checkProcessingLimit(userId);
+            Project project = new Project(user, name.strip(), blankToNull(songTitle), model);
+            project.setSourceUrl(sourceUrl);
+            savePendingProject(project);
+            events.publishEvent(new ProjectSubmittedEvent(project.getId(), null));
+            return new ProjectCreatedResponse(project.getId(), project.getStatus());
+        });
+    }
+
+    private static String validatedSourceUrl(String sourceUrl) {
+        URI uri;
+        try {
+            uri = new URI(sourceUrl);
+        } catch (URISyntaxException e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "source_url: invalid_value");
+        }
+        if (uri.getHost() == null || uri.getRawUserInfo() != null
+                || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "source_url: invalid_value");
+        }
+        return sourceUrl;
+    }
+
     private ProjectCreatedResponse createInTransaction(UUID userId, String name, String songTitle,
             SeparationModel model, Path source, String fileHash) {
         User user = lockUser(userId);
         rejectDuplicate(userId, fileHash, model);
         checkProcessingLimit(userId);
 
-        Project project = projects.save(new Project(user, name, songTitle, model, fileHash));
-        states.save(new ProjectState(project));
+        Project project = savePendingProject(new Project(user, name, songTitle, model, fileHash));
 
         String key = StorageService.sourceKey(project.getId());
         events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
@@ -114,6 +149,12 @@ public class ProjectService {
         projects.save(project);
 
         return new ProjectCreatedResponse(project.getId(), project.getStatus());
+    }
+
+    private Project savePendingProject(Project project) {
+        Project saved = projects.save(project);
+        states.save(new ProjectState(saved));
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -131,6 +172,13 @@ public class ProjectService {
                         .toList()
                 : List.of();
         return ProjectDetails.of(project, trackList);
+    }
+
+    @Transactional
+    public ProjectRenameResponse rename(UUID userId, UUID projectId, String name) {
+        Project project = findOwned(userId, projectId);
+        project.setName(name.strip());
+        return new ProjectRenameResponse(project.getId(), project.getName());
     }
 
     @Transactional(readOnly = true)
