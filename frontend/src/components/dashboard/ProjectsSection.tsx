@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ProjectListItem } from '../../types'
-import { getProjects, deleteProject, retryProject, getProjectStatus } from '../../api/projects'
+import { getProjects, deleteProject, renameProject, retryProject, getProjectStatus } from '../../api/projects'
 import ProjectCard from './ProjectCard'
+import ProjectRenameDialog from './ProjectRenameDialog'
 import './ProjectsSection.css'
 
 // Поиск по контракту: регистр не важен, каждое слово запроса есть в названии
@@ -19,6 +20,7 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [toast, setToast] = useState('')
+  const [renaming, setRenaming] = useState<ProjectListItem | null>(null)
 
   async function load() {
     try {
@@ -67,6 +69,13 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
     const t = setTimeout(() => setToast(''), 5000)
     return () => clearTimeout(t)
   }, [toast])
+
+  async function handleRename(id: string, name: string) {
+    const updated = await renameProject(id, name)
+    setProjects((previous) => previous.map((project) =>
+      project.id === updated.id ? { ...project, name: updated.name } : project,
+    ))
+  }
 
   const visible = useMemo(
     () => projects.filter((p) => matches(p.name, query)),
@@ -120,11 +129,20 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
         </div>
       )}
 
+      {renaming && (
+        <ProjectRenameDialog
+          initialName={renaming.name}
+          onClose={() => setRenaming(null)}
+          onSave={(name) => handleRename(renaming.id, name)}
+        />
+      )}
+
       <div className="projects__grid">
         {visible.map((p) => (
           <ProjectCard
             key={p.id}
             project={p}
+            onRename={() => setRenaming(p)}
             onOpen={(id) => navigate(`/projects/${id}`)}
             onDelete={handleDelete}
             onRetry={handleRetry}

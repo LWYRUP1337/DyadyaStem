@@ -23,12 +23,13 @@ function formatCreated(iso: string): string {
 
 interface Props {
   project: ProjectListItem
+  onRename: () => void
   onOpen: (id: string) => void
   onDelete: (id: string) => void
   onRetry: (id: string) => void
 }
 
-export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Props) {
+export default function ProjectCard({ project, onOpen, onDelete, onRetry, onRename }: Props) {
   const { status } = project
 
   return (
@@ -59,6 +60,18 @@ export default function ProjectCard({ project, onOpen, onDelete, onRetry }: Prop
         <div className="card__footer">
           {project.model && <span className="card__badge">{stemsLabel(project.model)}</span>}
           <div className="card__actions">
+            <button
+              className="card__icon"
+              type="button"
+              aria-label="Переименовать проект"
+              title="Переименовать проект"
+              onClick={(event) => {
+                event.stopPropagation()
+                onRename()
+              }}
+            >
+              ✎
+            </button>
             {status === 'error' && (
               <button
                 className="card__icon"
