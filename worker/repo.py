@@ -29,6 +29,16 @@ def get_project(project_id: uuid.UUID) -> Project | None:
         return Project(**row) if row else None
 
 
+def set_source_file_key(project_id: uuid.UUID, key: str) -> bool:
+    with Session(engine) as session, session.begin():
+        result = session.execute(
+            update(projects)
+            .where(projects.c.id == project_id, projects.c.status == PROCESSING)
+            .values(source_file_key=key, updated_at=func.now())
+        )
+        return result.rowcount > 0
+
+
 def mark_ready(project_id: uuid.UUID, duration_sec: int, stem_keys: dict[str, str]) -> bool:
     with Session(engine) as session, session.begin():
         result = session.execute(

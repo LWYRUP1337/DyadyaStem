@@ -19,6 +19,7 @@ import s3
 from cel import app
 from demucs_runner import separate
 from errors import ProcessingError
+from source_download import download_source
 
 log = get_task_logger(__name__)
 recovery_log = logging.getLogger("dyadyastem.recovery")
@@ -80,6 +81,12 @@ def _process(pid: uuid.UUID) -> None:
         s3.delete_prefix(s3.stems_prefix(pid))
         input_path = _fetch_source(project, work_dir)
         duration_sec = _check_mp3(input_path)
+        if project.source_url:
+            key = s3.source_key(pid)
+            s3.upload(input_path, key)
+            if not repo.set_source_file_key(pid, key):
+                s3.delete(key)
+                return
         stems = separate(input_path, work_dir / "out", project.model)
         stem_keys = _upload_stems(pid, stems)
         if repo.mark_ready(pid, duration_sec, stem_keys):
@@ -105,11 +112,12 @@ def _process(pid: uuid.UUID) -> None:
 def _fetch_source(project: repo.Project, work_dir: Path) -> Path:
     work_dir.mkdir(parents=True, exist_ok=True)
     dest = work_dir / "input.mp3"
+    if project.source_url:
+        download_source(project.source_url, dest, config.MAX_UPLOAD_MB)
+        return dest
     if project.source_file_key:
         s3.download(project.source_file_key, dest)
         return dest
-    if project.source_url:
-        raise ProcessingError("Загрузка по ссылке пока не поддерживается")
     raise ProcessingError("У проекта нет исходного файла")
 
 
