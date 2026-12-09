@@ -14,5 +14,7 @@ public interface FragmentDao {
 
     List<Fragment> findByProjectIdRecentFirst(UUID projectId);
 
+    List<Fragment> findByUserIdRecentFirst(UUID userId);
+
     void deleteById(UUID id);
 }
