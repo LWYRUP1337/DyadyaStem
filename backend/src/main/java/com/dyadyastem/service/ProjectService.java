@@ -40,6 +40,7 @@ import com.dyadyastem.domain.User;
 import com.dyadyastem.storage.StorageService;
 import com.dyadyastem.web.dto.ProjectCreatedResponse;
 import com.dyadyastem.web.dto.ProjectDetails;
+import com.dyadyastem.web.dto.ProjectRenameResponse;
 import com.dyadyastem.web.dto.ProjectStatusResponse;
 import com.dyadyastem.web.dto.ProjectSummary;
 import com.dyadyastem.web.dto.TrackResponse;
@@ -171,6 +172,13 @@ public class ProjectService {
                         .toList()
                 : List.of();
         return ProjectDetails.of(project, trackList);
+    }
+
+    @Transactional
+    public ProjectRenameResponse rename(UUID userId, UUID projectId, String name) {
+        Project project = findOwned(userId, projectId);
+        project.setName(name.strip());
+        return new ProjectRenameResponse(project.getId(), project.getName());
     }
 
     @Transactional(readOnly = true)

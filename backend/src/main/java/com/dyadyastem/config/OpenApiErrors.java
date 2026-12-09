@@ -39,7 +39,7 @@ class OpenApiErrors {
             api.getPaths().forEach((path, item) -> item.readOperationsMap()
                     .forEach((method, operation) -> documentErrors(path, method, operation)));
             documentUploadSchema(api);
-            documentWorkspaceSchemas(api);
+            documentRequestSchemas(api);
             documentHealth(api);
         };
     }
@@ -114,8 +114,10 @@ class OpenApiErrors {
         sourceUrl.setDescription("Direct HTTP(S) MP3 link, downloaded by the worker.");
     }
 
-    private static void documentWorkspaceSchemas(OpenAPI api) {
+    private static void documentRequestSchemas(OpenAPI api) {
         var schemas = api.getComponents().getSchemas();
+        Schema<?> projectRename = schemas.get("ProjectRenameRequest");
+        projectRename.getProperties().get("name").setMinLength(1);
         Schema<?> state = schemas.get("StatePatchRequest");
         state.addRequiredItem("active_fragment_id");
         for (String field : List.of("active_fragment_id", "loop_start", "loop_end", "stem_volumes", "speed_ramp_config")) {
