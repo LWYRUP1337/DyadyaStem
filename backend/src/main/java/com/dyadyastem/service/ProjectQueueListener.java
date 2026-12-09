@@ -61,6 +61,9 @@ public class ProjectQueueListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
     public void cleanUp(ProjectSubmittedEvent event) {
+        if (event.sourceKey() == null) {
+            return;
+        }
         try {
             storage.delete(event.sourceKey());
         } catch (RuntimeException e) {

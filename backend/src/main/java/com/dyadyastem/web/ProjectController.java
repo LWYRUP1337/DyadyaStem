@@ -50,11 +50,6 @@ public class ProjectController {
         return new ProjectListResponse(projects.list(TokenService.userId(jwt)));
     }
 
-    /**
-     * Создание проекта из mp3 ({@code multipart/form-data}). Пока только {@code file};
-     * {@code source_url} как альтернатива — задача БЭК-5.1.
-     * Ответ {@code 202}: обработка идёт асинхронно, статус фронт опрашивает отдельно.
-     */
     @ApiResponse(responseCode = "202", description = "Accepted", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "409", description = "duplicate_project or too_many_processing",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -66,8 +61,9 @@ public class ProjectController {
             @RequestParam("name") @NotBlank(message = "required") @Size(max = 100, message = "too_long") String name,
             @RequestParam("model") SeparationModel model,
             @RequestParam(value = "song_title", required = false) @Size(max = 100, message = "too_long") String songTitle,
-            @RequestPart("file") MultipartFile file) {
-        return projects.create(TokenService.userId(jwt), name, songTitle, model, file);
+            @RequestParam(value = "source_url", required = false) @Size(max = 2048, message = "too_long") String sourceUrl,
+            @RequestPart(value = "file", required = false) MultipartFile file) {
+        return projects.create(TokenService.userId(jwt), name, songTitle, model, file, sourceUrl);
     }
 
     @GetMapping("/{id}")
