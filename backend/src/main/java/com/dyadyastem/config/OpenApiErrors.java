@@ -47,7 +47,7 @@ class OpenApiErrors {
     private static void documentErrors(String path, HttpMethod method, Operation operation) {
         boolean auth = path.startsWith("/auth/");
         boolean projects = path.equals("/projects") || path.startsWith("/projects/");
-        if (!auth && !projects) {
+        if (!auth && !projects && !path.equals("/export")) {
             return;
         }
 
@@ -100,10 +100,18 @@ class OpenApiErrors {
     }
 
     private static void documentUploadSchema(OpenAPI api) {
-        Schema<?> upload = api.getPaths().get("/projects").getPost().getRequestBody().getContent()
-                .get("multipart/form-data").getSchema();
-        upload.setRequired(List.of("file", "model", "name"));
+        var body = api.getPaths().get("/projects").getPost().getRequestBody();
+        body.setRequired(true);
+        Schema<?> upload = body.getContent().get("multipart/form-data").getSchema();
+        upload.setRequired(List.of("model", "name"));
+        upload.setDescription("Provide exactly one source: an MP3 file or a direct HTTP(S) URL.");
+        upload.setOneOf(List.of(new Schema<>().addRequiredItem("file"),
+                new Schema<>().addRequiredItem("source_url")));
         upload.getProperties().get("name").setMinLength(1);
+        Schema<?> sourceUrl = upload.getProperties().get("source_url");
+        sourceUrl.setFormat("uri");
+        sourceUrl.setMaxLength(2048);
+        sourceUrl.setDescription("Direct HTTP(S) MP3 link, downloaded by the worker.");
     }
 
     private static void documentWorkspaceSchemas(OpenAPI api) {
