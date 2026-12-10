@@ -48,6 +48,17 @@ export async function getProject(id: string): Promise<ProjectDetail> {
   return request(`/projects/${id}`)
 }
 
+export async function renameProject(id: string, name: string): Promise<{ id: string; name: string }> {
+  if (USE_MOCKS) {
+    await wait()
+    const project = mockProjects.find((item) => item.id === id)
+    if (!project) throw new Error('not found')
+    project.name = name.trim()
+    return { id, name: project.name }
+  }
+  return request(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+}
+
 export async function deleteProject(id: string): Promise<void> {
   if (USE_MOCKS) {
     await wait()
@@ -143,3 +154,4 @@ export async function createProjectFromUrl(
   if (song_title) form.append('song_title', song_title)
   return request('/projects', { method: 'POST', body: form })
 }
+

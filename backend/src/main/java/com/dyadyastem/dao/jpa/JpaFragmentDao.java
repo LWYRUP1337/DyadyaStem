@@ -34,6 +34,11 @@ class JpaFragmentDao implements FragmentDao {
         return fragments.findByProjectIdOrderByLastPracticedAtDesc(projectId);
     }
 
+    @Override
+    public List<Fragment> findByUserIdRecentFirst(UUID userId) {
+        return fragments.findByUserIdRecentFirst(userId);
+    }
+
     /** Сброс {@code active_fragment_id} делает сама БД: внешний ключ с {@code on delete set null}. */
     @Override
     public void deleteById(UUID id) {

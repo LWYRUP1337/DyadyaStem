@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ProjectListItem } from '../../types'
-import { getProjects, deleteProject, retryProject, getProjectStatus } from '../../api/projects'
+import { getProjects, deleteProject, renameProject, retryProject, getProjectStatus } from '../../api/projects'
 import ProjectCard from './ProjectCard'
 import './ProjectsSection.css'
 import ConfirmModal from '../common/ConfirmModal'
@@ -70,6 +70,13 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
     return () => clearTimeout(t)
   }, [toast])
 
+  async function handleRename(id: string, name: string) {
+    const updated = await renameProject(id, name)
+    setProjects((previous) => previous.map((project) =>
+      project.id === updated.id ? { ...project, name: updated.name } : project,
+    ))
+  }
+
   const visible = useMemo(
     () => projects.filter((p) => matches(p.name, query)),
     [projects, query],
@@ -133,6 +140,7 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
           <ProjectCard
             key={p.id}
             project={p}
+            onRename={(name) => handleRename(p.id, name)}
             onOpen={(id) => navigate(`/projects/${id}`)}
             onDelete={(id) => setDeleteId(id)}
             onRetry={handleRetry}

@@ -77,6 +77,12 @@
             "multipart/form-data" : {
               "schema" : {
                 "type" : "object",
+                "description" : "Provide exactly one source: an MP3 file or a direct HTTP(S) URL.",
+                "oneOf" : [ {
+                  "required" : [ "file" ]
+                }, {
+                  "required" : [ "source_url" ]
+                } ],
                 "properties" : {
                   "file" : {
                     "type" : "string",
@@ -95,12 +101,20 @@
                     "type" : "string",
                     "maxLength" : 100,
                     "minLength" : 0
+                  },
+                  "source_url" : {
+                    "type" : "string",
+                    "format" : "uri",
+                    "description" : "Direct HTTP(S) MP3 link, downloaded by the worker.",
+                    "maxLength" : 2048,
+                    "minLength" : 0
                   }
                 },
-                "required" : [ "file", "model", "name" ]
+                "required" : [ "model", "name" ]
               }
             }
-          }
+          },
+          "required" : true
         },
         "responses" : {
           "202" : {
@@ -1527,6 +1541,119 @@
             }
           }
         }
+      },
+      "patch" : {
+        "tags" : [ "projects" ],
+        "operationId" : "rename",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProjectRenameRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectRenameResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/projects/{id}/status" : {
@@ -1601,6 +1728,73 @@
                 },
                 "example" : {
                   "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/export" : {
+      "get" : {
+        "tags" : [ "export" ],
+        "operationId" : "export",
+        "responses" : {
+          "200" : {
+            "description" : "XLSX workbook with projects and fragments",
+            "headers" : {
+              "Content-Disposition" : {
+                "description" : "Attachment named dyadyastem_export_<MM-DD-YYYY>.xlsx",
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
                 }
               }
             }
@@ -2049,6 +2243,27 @@
           }
         },
         "required" : [ "active_fragment_id" ]
+      },
+      "ProjectRenameRequest" : {
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 1
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "ProjectRenameResponse" : {
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
       },
       "ProjectStateResponse" : {
         "properties" : {
