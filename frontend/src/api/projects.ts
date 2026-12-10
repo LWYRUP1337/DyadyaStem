@@ -131,3 +131,27 @@ export async function getProjectStatus(id: string): Promise<ProjectStatusRespons
   }
   return request(`/projects/${id}/status`)
 }
+
+export async function createProjectFromUrl(
+  name: string,
+  model: ProjectModel,
+  source_url: string,
+  song_title: string,
+): Promise<{ id: string; status: 'processing' }> {
+  if (USE_MOCKS) {
+    await wait(300)
+    const id = String(Date.now() + Math.random())
+    mockProjects = [
+      { id, name, status: 'processing', model, duration_sec: null, error_message: null, created_at: new Date().toISOString() },
+      ...mockProjects,
+    ]
+    return { id, status: 'processing' }
+  }
+  const form = new FormData()
+  form.append('name', name)
+  form.append('model', model)
+  form.append('source_url', source_url)
+  if (song_title) form.append('song_title', song_title)
+  return request('/projects', { method: 'POST', body: form })
+}
+

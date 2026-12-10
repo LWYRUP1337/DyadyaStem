@@ -6,6 +6,9 @@ import ProjectCard from './ProjectCard'
 import './ProjectsSection.css'
 import ConfirmModal from '../common/ConfirmModal'
 import searchIcon from '../../assets/search-icon.svg'
+import { exportXlsx } from '../../api/export'
+import { createErrorText } from '../../utils/errors'
+
 // Поиск по контракту: регистр не важен, каждое слово запроса есть в названии
 function matches(name: string, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -103,6 +106,14 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
     }
   }
 
+  async function handleExport() {
+    try {
+      await exportXlsx()
+    } catch (e) {
+      setError(createErrorText(e))
+    }
+  }
+
   return (
     <section className="projects">
       <div className="projects__top">
@@ -118,6 +129,10 @@ export default function ProjectsSection({ reloadKey }: { reloadKey: number }) {
             <img src={searchIcon} alt="" width={18} height={18} />
           </span>
         </div>
+
+        <button className="projects__export" type="button" onClick={handleExport}>
+          Экспорт
+        </button>
       </div>
 
       {error && <p className="projects__message projects__message--error">{error}</p>}

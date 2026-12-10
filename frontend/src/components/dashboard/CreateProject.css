@@ -144,3 +144,8 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.xlsx__table { width: 100%; margin: 16px 0; border-collapse: collapse; font-size: 12px; }
+.xlsx__table th, .xlsx__table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.1); }
+.xlsx__url { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xlsx__bad { color: var(--color-error); }
