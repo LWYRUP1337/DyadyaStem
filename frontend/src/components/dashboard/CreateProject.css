@@ -1,4 +1,6 @@
 .create {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 1fr 520px;
   gap: 60px;
@@ -6,6 +8,26 @@
   max-width: 1300px;
   margin: 0 auto;
   padding: 80px 40px 100px;
+}
+
+.create__backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 min(0px, calc((1300px - 100vw) / 2));
+  overflow: clip;
+  pointer-events: none;
+}
+
+.create__backdrop::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: clamp(360px, calc(100vw - 520px), 780px);
+  aspect-ratio: 1123 / 1152;
+  background: url('../../assets/create-project-pick-background.svg') center / contain no-repeat;
+  opacity: .60;
+  transform: translateY(-43%) scaleY(.87) rotate(55deg) scale(1.06);
+  content: '';
 }
 
 .create__title {
@@ -53,20 +75,33 @@
 }
 
 .create__drop {
+  position: relative;
   height: 270px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid rgba(115, 251, 197, 0.2);
+  border: 2px solid transparent;
   border-radius: 20px;
   background: rgba(0, 0, 0, 0.4);
   cursor: pointer;
-  transition: border-color 0.2s;
 }
 
-.create__drop:hover,
-.create__drop--active {
-  border-color: var(--color-accent);
+.create__drop::before {
+  position: absolute;
+  inset: -2px;
+  padding: 2px;
+  border-radius: inherit;
+  background: linear-gradient(to right, rgb(115 251 197 / 20%), var(--color-accent));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: .32;
+  pointer-events: none;
+  transition: opacity .2s;
+  content: '';
+}
+
+.create__drop:is(:hover, .create__drop--active)::before {
+  opacity: 1;
 }
 
 .create__drop-text {

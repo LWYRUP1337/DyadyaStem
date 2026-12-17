@@ -21,6 +21,66 @@ const stemNames = {
   vocals: 'Вокал', drums: 'Барабаны', bass: 'Бас', other: 'Другое', guitar: 'Гитара', piano: 'Пианино',
 }
 
+function WorkspaceSkeleton({ trackCount }: { trackCount: number }) {
+  return (
+    <main className="workspace workspace-skeleton">
+      <span className="workspace-skeleton__status" role="status">Загрузка проекта</span>
+      <header className="workspace__heading">
+        <Link className="workspace__back" to="/" aria-label="К проектам"><img src={pick} alt="" /></Link>
+        <div className="workspace-skeleton__identity" aria-hidden="true">
+          <span className="workspace-skeleton__block workspace-skeleton__title" />
+          <span className="workspace-skeleton__block workspace-skeleton__meta" />
+        </div>
+        <span className="workspace-skeleton__block workspace-skeleton__shortcut" aria-hidden="true" />
+      </header>
+      <div className="workspace__tracks" aria-hidden="true">
+        {Array.from({ length: trackCount }, (_, row) => (
+          <div className="workspace__track" key={row}>
+            <div className="workspace__mix">
+              <span className="workspace-skeleton__block workspace-skeleton__mix-icon" />
+              <span className="workspace-skeleton__block workspace-skeleton__mix-name" />
+              <div className="workspace__mix-buttons">
+                <span className="workspace-skeleton__block workspace-skeleton__mix-volume" />
+                <span className="workspace-skeleton__block workspace-skeleton__mix-toggle" />
+                <span className="workspace-skeleton__block workspace-skeleton__mix-toggle" />
+              </div>
+            </div>
+            <span className="workspace-skeleton__block workspace-skeleton__wave" />
+          </div>
+        ))}
+        <div className="workspace__tempo">
+          <span className="workspace-skeleton__block workspace-skeleton__pill" />
+          <span className="workspace-skeleton__block workspace-skeleton__pill" />
+        </div>
+        <span className="workspace__track-label workspace-skeleton__block workspace-skeleton__ruler-mark" />
+        <div className="loop-timeline workspace-skeleton__ruler">
+          <div className="workspace-skeleton__ruler-marks">
+            {[0, 1, 2, 3, 4].map((mark) => (
+              <span key={mark} className="workspace-skeleton__block workspace-skeleton__ruler-mark" />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="workspace__controls" aria-hidden="true">
+        <div className="workspace__master">
+          <span className="workspace-skeleton__block workspace-skeleton__volume-icon" />
+          <span className="workspace-skeleton__block workspace-skeleton__volume" />
+        </div>
+        <div className="workspace__transport workspace-skeleton__transport">
+          <span className="workspace-skeleton__block workspace-skeleton__skip" />
+          <span className="workspace-skeleton__block workspace-skeleton__play" />
+          <span className="workspace-skeleton__block workspace-skeleton__skip" />
+          <span className="workspace__playback-time workspace-skeleton__block workspace-skeleton__time" />
+        </div>
+        <div className="workspace__tools">
+          <span className="workspace-skeleton__block workspace-skeleton__loop" />
+          <span className="workspace-skeleton__block workspace-skeleton__save" />
+        </div>
+      </div>
+    </main>
+  )
+}
+
 export default function WorkspacePage() {
   const { id } = useParams()
   const engineRef = useRef<AudioEngine | null>(null)
@@ -28,9 +88,11 @@ export default function WorkspacePage() {
   const loopUpdateTimerRef = useRef<number | null>(null)
   const tempoRef = useRef(1)
   const [project, setProject] = useState<ProjectDetail | null>(null)
+  const [loadingTrackCount, setLoadingTrackCount] = useState(4)
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({})
   const [duration, setDuration] = useState(0)
   const [position, setPosition] = useState(0)
+  const [dragPosition, setDragPosition] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [loopEnabled, setLoopEnabled] = useState(false)
   const [loopStart, setLoopStart] = useState(0)
@@ -96,8 +158,10 @@ export default function WorkspacePage() {
     stateRef.current = settings
     tempoRef.current = engine.tempo
     setProject(null)
+    setLoadingTrackCount(4)
     setDuration(0)
     setPosition(0)
+    setDragPosition(null)
     setPlaying(false)
     setLoopEnabled(false)
     setSpeedRamp(null)
@@ -116,6 +180,7 @@ export default function WorkspacePage() {
         setProject(loadedProject)
         return
       }
+      setLoadingTrackCount(loadedProject.tracks.length)
 
       try {
         await engine.loadTracks(loadedProject.tracks)
@@ -127,6 +192,7 @@ export default function WorkspacePage() {
           setProject(loadedProject)
           return
         }
+        setLoadingTrackCount(loadedProject.tracks.length)
         await engine.loadTracks(loadedProject.tracks)
       }
 
@@ -194,12 +260,25 @@ export default function WorkspacePage() {
     }
   }
 
-  const seek = async (nextPosition: number) => {
+  const seek = async (nextPosition: number, resumePlayback = false) => {
     const engine = engineRef.current
     if (!engine || fragmentBusy) return
 
-    await engine.seek(nextPosition)
+    // An explicit jump beyond A/B exits the loop so playback starts at the requested time.
+    const exitLoop = loopEnabled && (nextPosition < loopStart || nextPosition >= loopEnd)
+    if (exitLoop) {
+      if (loopUpdateTimerRef.current !== null) {
+        window.clearTimeout(loopUpdateTimerRef.current)
+        loopUpdateTimerRef.current = null
+      }
+      setLoopEnabled(false)
+      const settings = stateRef.current
+      if (settings?.activeFragmentId === null) settings.update({ loop_start: null, loop_end: null })
+    }
+    await engine.seek(nextPosition, { resumePlayback, exitLoop })
+    if (engineRef.current !== engine) return
     setPosition(engine.getPosition())
+    setPlaying(engine.isPlaying)
   }
 
   const toggleLoop = async () => {
@@ -328,7 +407,7 @@ export default function WorkspacePage() {
   }
 
   if (error) return <p className="workspace__message">{error}</p>
-  if (!project) return <p className="workspace__message">Загрузка...</p>
+  if (!project) return <WorkspaceSkeleton trackCount={loadingTrackCount} />
 
   const nameCharacters = Array.from(project.name)
   const isNameTruncated = nameCharacters.length > 18
@@ -336,16 +415,21 @@ export default function WorkspacePage() {
   const tempoPercent = Number(tempo.toFixed(2))
   const disabled = fragmentBusy || duration === 0
   const hasSolo = project.tracks.some((track) => stemVolumes[track.stem_type]?.solo)
+  const loopClip = loopEnabled && duration > 0
+    ? `inset(0 ${100 - loopEnd / duration * 100}% 0 ${loopStart / duration * 100}%)`
+    : undefined
 
   return (
     <main className={loopEnabled ? 'workspace workspace--loop' : 'workspace'}>
       <header className="workspace__heading">
-        <Link to="/" aria-label="К проектам"><img src={pick} alt="" /></Link>
-        <h1 className="workspace__title tooltip-anchor" aria-label={isNameTruncated ? project.name : undefined}>
-          <span className="workspace__title-preview" tabIndex={isNameTruncated ? 0 : undefined}>{displayName}</span>
-          {isNameTruncated && <span className="app-tooltip" aria-hidden="true">{project.name}</span>}
-        </h1>
-        {!loopEnabled && <PlayerIcon name="file" size={28} />}
+        <Link className="workspace__back" to="/" aria-label="К проектам"><img src={pick} alt="" /></Link>
+        <div className="workspace__identity">
+          <h1 className="workspace__title tooltip-anchor" aria-label={isNameTruncated ? project.name : undefined}>
+            <span className="workspace__title-preview" tabIndex={isNameTruncated ? 0 : undefined}>{displayName}</span>
+            {isNameTruncated && <span className="app-tooltip" aria-hidden="true">{project.name}</span>}
+          </h1>
+          <p className="workspace__meta">{project.tracks.length} {project.tracks.length === 4 ? 'стема' : 'стемов'} · {formatTime(duration)}</p>
+        </div>
         <button
           type="button"
           className="workspace__jump"
@@ -353,11 +437,11 @@ export default function WorkspacePage() {
           disabled={disabled}
           onClick={() => setFragmentsOpen(!fragmentsOpen)}
         >
-          Мои фрагменты <PlayerIcon name="menu" size={28} />
+          Фрагменты
         </button>
       </header>
 
-      <div className="workspace__tracks">
+      <section className="workspace__tracks" aria-label="Дорожки">
         {project.tracks.map((track) => {
           const mix = stemVolumes[track.stem_type] ?? defaultMix
           const muted = mix.muted || (hasSolo && !mix.solo)
@@ -365,9 +449,15 @@ export default function WorkspacePage() {
           return (
             <div className="workspace__track" key={track.id} data-muted={muted}>
               <div className="workspace__mix">
-                <PlayerIcon name={icon} size={40} />
+                <PlayerIcon name={icon} size={22} />
                 <span>{stemNames[track.stem_type]}</span>
                 <div className="workspace__mix-buttons">
+                  <Slider
+                    label={`Громкость ${track.stem_type}`}
+                    value={mix.volume}
+                    disabled={fragmentBusy}
+                    onChange={(volume) => changeStemMix(track, { volume })}
+                  />
                   <button
                     type="button"
                     aria-label={`Solo ${track.stem_type}`}
@@ -386,17 +476,11 @@ export default function WorkspacePage() {
                     disabled={fragmentBusy}
                     onClick={() => changeStemMix(track, { muted: !mix.muted })}
                   >
-                    <PlayerIcon name={mix.muted ? 'muted' : 'speaker'} />
+                    M
                   </button>
-                  <Slider
-                    label={`Громкость ${track.stem_type}`}
-                    value={mix.volume}
-                    disabled={fragmentBusy}
-                    onChange={(volume) => changeStemMix(track, { volume })}
-                  />
                 </div>
               </div>
-              <Waveform peaks={peaks[track.id]} />
+              <Waveform peaks={peaks[track.id]} loopClip={loopClip} />
             </div>
           )
         })}
@@ -427,10 +511,16 @@ export default function WorkspacePage() {
             onChange={changeSpeedRamp}
           />
         </div>
+        <span className="workspace__track-label" aria-hidden="true">Дорожки</span>
         {duration > 0 && (
           <LoopTimeline
             duration={duration}
             position={position}
+            dragPosition={dragPosition}
+            onDragPositionChange={setDragPosition}
+            onScrubbingChange={(enabled) => engineRef.current?.setScrubbing(enabled)}
+            playing={playing}
+            disabled={disabled}
             enabled={loopEnabled}
             start={loopStart}
             end={loopEnd}
@@ -438,11 +528,11 @@ export default function WorkspacePage() {
             onSeek={seek}
           />
         )}
-      </div>
+      </section>
 
       <div className="workspace__controls">
         <label className="workspace__master" title="Общая громкость">
-          <PlayerIcon name="volume" size={30} />
+          <PlayerIcon name="volume" size={24} />
           <Slider
             label="Общая громкость"
             value={masterVolume}
@@ -458,7 +548,7 @@ export default function WorkspacePage() {
             disabled={disabled}
             onClick={() => seek(loopEnabled ? loopStart : 0)}
           >
-            <PlayerIcon name="skip" size={44} />
+            <PlayerIcon name="skip" size={36} />
           </button>
           <button
             type="button"
@@ -466,7 +556,7 @@ export default function WorkspacePage() {
             disabled={disabled}
             onClick={togglePlayback}
           >
-            <PlayerIcon name={playing ? 'pause' : 'play'} size={72} />
+            <PlayerIcon name={playing ? 'pause' : 'play'} size={56} />
           </button>
           <button
             type="button"
@@ -474,8 +564,11 @@ export default function WorkspacePage() {
             disabled={disabled}
             onClick={() => seek(loopEnabled ? loopEnd - 0.02 : duration)}
           >
-            <PlayerIcon name="skip" size={44} />
+            <PlayerIcon name="skip" size={36} />
           </button>
+          <div className="workspace__playback-time">
+            <strong>{formatTime(dragPosition ?? position)}</strong> / {formatTime(duration)}
+          </div>
         </div>
 
         <div className="workspace__tools">
@@ -488,7 +581,7 @@ export default function WorkspacePage() {
             onClick={toggleLoop}
           >
             {loopEnabled && <span>{formatTime(loopStart)} - {formatTime(loopEnd)}</span>}
-            <PlayerIcon name="loop" size={40} />
+            <PlayerIcon name="loop" size={32} />
           </button>
           <button
             className="workspace__save"

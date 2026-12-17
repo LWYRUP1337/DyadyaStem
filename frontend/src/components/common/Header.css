@@ -30,6 +30,7 @@
 
 .header__logout {
   position: absolute;
+  z-index: 1;
   top: 36px;
   left: 0;
   padding: 10px 24px;

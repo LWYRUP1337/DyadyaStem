@@ -1,5 +1,5 @@
 import { SoundTouchNode } from '@soundtouchjs/audio-worklet'
-import processorUrl from '@soundtouchjs/audio-worklet/processor?url'
+import processorUrl from './workspace-audio-processor.js?worker&url'
 import type { SpeedRampConfig } from '../types'
 
 export interface AudioTrackSource {
@@ -30,6 +30,7 @@ const LOOP_CROSSFADE = 0.01
 const LOOP_SCHEDULE_AHEAD = 1.5
 const LOOP_SCHEDULE_INTERVAL = 250
 const VOLUME_SMOOTHING = 0.005
+const PLAYBACK_START_LEAD = 0.008
 
 class AudioTrack {
   readonly id: string
@@ -175,6 +176,7 @@ export class AudioEngine {
   private rate = 1
   private playing = false
   private playRequest = 0
+  private seekRevision = 0
   private startedAt = 0
   private pausedAt = 0
   private loop: LoopRange | null = null
@@ -224,10 +226,13 @@ export class AudioEngine {
     if (this.pausedAt >= this.duration) this.pausedAt = 0
 
     const request = ++this.playRequest
-    await this.context.resume()
+    if (this.context.state !== 'running') await this.context.resume()
     if (request !== this.playRequest || this.context.state === 'closed') return
 
-    const when = this.context.currentTime + 0.02
+    this.startPlayback(this.context.currentTime + PLAYBACK_START_LEAD)
+  }
+
+  private startPlayback(when: number): void {
     this.startedAt = when
     if (this.loop) {
       this.rate = Math.min(this.rate, this.rampLimit)
@@ -249,20 +254,20 @@ export class AudioEngine {
     this.playing = false
   }
 
-  async seek(position: number): Promise<void> {
+  async seek(position: number, { resumePlayback = false, exitLoop = false } = {}): Promise<void> {
+    if (!Number.isFinite(position)) return
     this.getPosition()
+    if (exitLoop) this.loop = null
     const nextPosition = this.loop
       ? this.normalizeLoopPosition(position)
       : Math.min(Math.max(position, 0), this.duration)
-    const wasPlaying = this.playing
+    const keepPlaying = (this.playing || resumePlayback) && nextPosition < this.duration
 
-    this.stopSources()
-    this.playing = false
-    this.pausedAt = nextPosition
-    this.repetitions = 0
-    this.resumeFullPass = false
+    await this.restartFrom(nextPosition, keepPlaying)
+  }
 
-    if (wasPlaying && nextPosition < this.duration) await this.play()
+  setScrubbing(enabled: boolean): void {
+    this.soundTouch?.parameters.get('scrubbing')?.setValueAtTime(Number(enabled), this.context.currentTime)
   }
 
   getPosition(): number {
@@ -343,36 +348,35 @@ export class AudioEngine {
       throw new Error('Некорректные точки A/B')
     }
 
-    const wasPlaying = this.playing
     const currentPosition = this.getPosition()
-
-    this.stopSources()
-    this.playing = false
+    const wasPlaying = this.playing
     this.loop = { start, end }
-    this.repetitions = 0
-    this.resumeFullPass = false
-    this.pausedAt =
+    const nextPosition =
       currentPosition >= start && currentPosition < end - LOOP_CROSSFADE
         ? currentPosition
         : start
 
-    if (wasPlaying) await this.play()
+    await this.restartFrom(nextPosition, wasPlaying)
   }
 
   async clearLoop(): Promise<void> {
     if (!this.loop) return
 
-    const wasPlaying = this.playing
     const currentPosition = this.getPosition()
+    const wasPlaying = this.playing
+    this.loop = null
+    await this.restartFrom(currentPosition, wasPlaying)
+  }
 
+  private async restartFrom(position: number, keepPlaying: boolean): Promise<void> {
+    // Drop the previous sources and worklet history before scheduling the new offset.
     this.stopSources()
     this.playing = false
-    this.loop = null
     this.repetitions = 0
     this.resumeFullPass = false
-    this.pausedAt = currentPosition
+    this.pausedAt = position
 
-    if (wasPlaying) await this.play()
+    if (keepPlaying) await this.play()
   }
 
   getPeaks(id: string): Float32Array {
@@ -431,6 +435,7 @@ export class AudioEngine {
     this.tracks.forEach((track) => track.stop())
     this.loopPasses.length = 0
     const now = this.context.currentTime
+    this.soundTouch?.parameters.get('seekRevision')?.setValueAtTime(++this.seekRevision, now)
     this.soundTouch?.playbackRate.cancelScheduledValues(now)
     this.soundTouch?.playbackRate.setValueAtTime(this.rate, now)
   }
@@ -519,10 +524,8 @@ export class AudioEngine {
 
   private normalizeLoopPosition(position: number): number {
     if (!this.loop) return position
-    if (position < this.loop.start || position >= this.loop.end - LOOP_CROSSFADE) {
-      return this.loop.start
-    }
-    return position
+    if (position < this.loop.start || position >= this.loop.end) return this.loop.start
+    return Math.min(position, this.loop.end - LOOP_CROSSFADE)
   }
 
   private applyTrackGains(): void {
