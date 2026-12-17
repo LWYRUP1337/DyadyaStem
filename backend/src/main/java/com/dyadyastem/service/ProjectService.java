@@ -14,6 +14,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -49,6 +50,9 @@ import com.dyadyastem.web.dto.TrackResponse;
 public class ProjectService {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
+    private static final List<String> MEDIA_EXTENSIONS = List.of(".wav", ".flac", ".m4a", ".ogg", ".mp4");
+    private static final List<String> MEDIA_PAGE_HOSTS =
+            List.of("youtube.com", "youtu.be", "youtube-nocookie.com", "spotify.com", "spotify.link", "spoti.fi");
 
     private final ProjectDao projects;
     private final ProjectStateDao states;
@@ -82,20 +86,26 @@ public class ProjectService {
         if (file == null) {
             return createFromUrl(userId, name, songTitle, model, validatedSourceUrl(sourceUrl));
         }
+        String filename = file.getOriginalFilename();
+        boolean additionalFormat = filename != null
+                && MEDIA_EXTENSIONS.stream().anyMatch(filename.toLowerCase(Locale.ROOT)::endsWith);
         if (file.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_mp3");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, additionalFormat ? "invalid_media" : "invalid_mp3");
         }
         if (file.getSize() > limits.maxUploadMb() * 1024L * 1024L) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "file_too_large");
         }
         Path temp = null;
         try {
-            temp = Files.createTempFile("upload-", ".mp3");
+            temp = Files.createTempFile("upload-", additionalFormat ? ".media" : ".mp3");
             file.transferTo(temp);
-            mp3.check(temp);
+            if (!additionalFormat) {
+                mp3.check(temp);
+            }
             Path source = temp;
             String fileHash = sha256(source);
-            return tx.execute(status -> createInTransaction(userId, name.strip(), blankToNull(songTitle), model, source, fileHash));
+            return tx.execute(status -> createInTransaction(
+                    userId, name.strip(), blankToNull(songTitle), model, source, fileHash, additionalFormat));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } finally {
@@ -127,21 +137,29 @@ public class ProjectService {
                 || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "source_url: invalid_value");
         }
+        String host = uri.getHost().toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
+        if (MEDIA_PAGE_HOSTS.stream().anyMatch(domain -> host.equals(domain) || host.endsWith("." + domain))) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "unsupported_media_source");
+        }
         return sourceUrl;
     }
 
     private ProjectCreatedResponse createInTransaction(UUID userId, String name, String songTitle,
-            SeparationModel model, Path source, String fileHash) {
+            SeparationModel model, Path source, String fileHash, boolean additionalFormat) {
         User user = lockUser(userId);
         rejectDuplicate(userId, fileHash, model);
         checkProcessingLimit(userId);
 
         Project project = savePendingProject(new Project(user, name, songTitle, model, fileHash));
 
-        String key = StorageService.sourceKey(project.getId());
+        String key = additionalFormat ? StorageService.mediaSourceKey(project.getId()) : StorageService.sourceKey(project.getId());
         events.publishEvent(new ProjectSubmittedEvent(project.getId(), key));
         try (InputStream content = Files.newInputStream(source)) {
-            storage.putMp3(key, content, Files.size(source));
+            if (additionalFormat) {
+                storage.putMedia(key, content, Files.size(source));
+            } else {
+                storage.putMp3(key, content, Files.size(source));
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -202,9 +220,13 @@ public class ProjectService {
     }
 
     public void delete(UUID userId, UUID projectId) {
-        tx.executeWithoutResult(status -> projects.deleteById(findOwned(userId, projectId).getId()));
+        String sourceKey = tx.execute(status -> {
+            Project project = findOwned(userId, projectId);
+            projects.deleteById(project.getId());
+            return project.getSourceFileKey();
+        });
         try {
-            storage.delete(StorageService.sourceKey(projectId));
+            storage.delete(sourceKey != null ? sourceKey : StorageService.sourceKey(projectId));
         } catch (RuntimeException e) {
             log.warn("Failed to delete source of project {}", projectId, e);
         }

@@ -2,6 +2,8 @@ import { HttpError } from '../api/client'
 
 const CODES: Record<string, string> = {
   invalid_mp3: 'Файл не распознан как mp3 или повреждён',
+  invalid_media: 'Медиафайл пуст или повреждён',
+  unsupported_media_source: 'Ссылки на YouTube и Spotify пока не поддерживаются. Загрузите файл или укажите прямую ссылку на медиафайл.',
   file_too_large: 'Файл больше 25 МБ или длиннее 10 минут',
   too_many_processing: 'Слишком много проектов в обработке (максимум 10)',
   duplicate_project: 'Такой проект уже создан',

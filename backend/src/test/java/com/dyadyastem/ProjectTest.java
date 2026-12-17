@@ -109,6 +109,33 @@ class ProjectTest extends PostgresTest {
     }
 
     @Test
+    void storesAdditionalMediaForWorkerValidation() throws Exception {
+        for (String extension : new String[] {"wav", "flac", "m4a", "ogg", "mp4"}) {
+            byte[] content = extension.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            UUID id = UUID.fromString(acceptedId(create(multipart("/projects")
+                    .file(new MockMultipartFile("file", "track." + extension, "application/octet-stream", content))
+                    .param("name", "Track").param("model", "htdemucs"))));
+            String key = "sources/" + id + ".media";
+            verify(storage).putMedia(eq(key), any(), eq((long) content.length));
+            verify(queue).processAudio(id);
+            assertThat(jdbc.queryForObject("select source_file_key from projects where id = ?", String.class, id))
+                    .isEqualTo(key);
+        }
+    }
+
+    @Test
+    void rejectsYouTubeAndSpotifyPagesBeforeQueueing() throws Exception {
+        for (String url : new String[] {"https://www.youtube.com/watch?v=video", "https://youtu.be/video",
+                "https://open.spotify.com/track/song", "https://spotify.link/song"}) {
+            create(multipart("/projects").param("name", "Imported").param("model", "htdemucs")
+                    .param("source_url", url))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.detail").value("unsupported_media_source"));
+        }
+        verifyNothingCreated();
+    }
+
+    @Test
     void listReturnsOnlyOwnProjectsNewestFirst() throws Exception {
         UUID older = insertProject(userId, "Старый", "error", "Трек длиннее 10 минут", "2026-10-09T12:00:00Z");
         UUID newer = insertProject(userId, "Новый", "ready", null, "2026-10-10T18:30:00Z");

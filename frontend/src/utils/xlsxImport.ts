@@ -31,7 +31,7 @@ function parseModel(raw: string): ProjectModel | null {
 }
 
 function validateUrl(url: string): string {
-  if (!url) return 'Нет ссылки на mp3'
+  if (!url) return 'Нет ссылки на медиафайл'
   if (url.length > 2048) return 'Ссылка длиннее 2048 символов'
   try {
     const u = new URL(url)
@@ -56,8 +56,10 @@ export async function parseImportFile(file: File): Promise<ImportRow[]> {
   sheet.getRow(1).eachCell((cell, col) => {
     cols[cellText(cell.value).toLowerCase()] = col
   })
-  const need = ['название проекта', 'модель', 'ссылка на mp3']
+  const sourceColumn = cols['ссылка на медиафайл'] ?? cols['ссылка на mp3']
+  const need = ['название проекта', 'модель']
   const missing = need.filter((h) => !cols[h])
+  if (!sourceColumn) missing.push('ссылка на медиафайл')
   if (missing.length) throw new Error(`Не найдены столбцы: ${missing.join(', ')}`)
 
   const rows: ImportRow[] = []
@@ -66,7 +68,10 @@ export async function parseImportFile(file: File): Promise<ImportRow[]> {
     const name = cellText(row.getCell(cols['название проекта']).value)
     const song = cols['название песни'] ? cellText(row.getCell(cols['название песни']).value) : ''
     const modelRaw = cellText(row.getCell(cols['модель']).value)
-    const url = cellText(row.getCell(cols['ссылка на mp3']).value)
+    const source = row.getCell(sourceColumn).value
+    const url = source && typeof source === 'object' && 'hyperlink' in source
+      ? source.hyperlink.trim()
+      : cellText(source)
     if (!name && !song && !modelRaw && !url) continue // пустая строка
 
     let error = ''
@@ -88,8 +93,8 @@ export async function parseImportFile(file: File): Promise<ImportRow[]> {
 export async function downloadTemplate() {
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('Проекты')
-  ws.addRow(['Название проекта', 'Название песни', 'Модель', 'Ссылка на mp3'])
-  ws.addRow(['Мой проект', 'Название песни', 'htdemucs', 'https://example.com/track.mp3'])
+  ws.addRow(['Название проекта', 'Название песни', 'Модель', 'Ссылка на медиафайл'])
+  ws.addRow(['Тест OGG', '', 'htdemucs', 'https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg'])
   ws.columns.forEach((c) => (c.width = 28))
   for (let r = 2; r <= 11; r++) {
     ws.getCell(`C${r}`).dataValidation = {
