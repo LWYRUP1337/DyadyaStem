@@ -7,6 +7,7 @@ import XlsxImport from './XlsxImport'
 
 const MAX_SIZE_MB = 25
 const MAX_DURATION_SEC = 600
+const MEDIA_EXTENSIONS = ['.mp3', '.wav', '.flac', '.m4a', '.ogg', '.mp4']
 
 const MODEL_HINTS: Record<ProjectModel, string> = {
   htdemucs: '4 дорожки: вокал, барабаны, бас, другое',
@@ -30,8 +31,10 @@ function getDuration(file: File): Promise<number | null> {
 }
 
 function validateFile(file: File): string {
-  const isMp3 = file.name.toLowerCase().endsWith('.mp3')
-  if (!isMp3) return 'Файл не распознан как mp3'
+  const name = file.name.toLowerCase()
+  if (!MEDIA_EXTENSIONS.some((extension) => name.endsWith(extension))) {
+    return 'Поддерживаемые форматы: MP3, WAV, FLAC, M4A, OGG и MP4'
+  }
   if (file.size > MAX_SIZE_MB * 1024 * 1024) return `Файл больше ${MAX_SIZE_MB} МБ`
   return ''
 }
@@ -50,7 +53,7 @@ export default function CreateProject({ onCreated }: { onCreated: () => void }) 
   async function pickFile(f: File | undefined) {
     if (!f) return
     let err = validateFile(f)
-    if (!err) {
+    if (!err && f.name.toLowerCase().endsWith('.mp3')) {
       const duration = await getDuration(f)
       if (duration !== null && duration > MAX_DURATION_SEC) {
         err = 'Трек длиннее 10 минут'
@@ -125,12 +128,12 @@ export default function CreateProject({ onCreated }: { onCreated: () => void }) 
               <input
                 ref={inputRef}
                 type="file"
-                accept=".mp3,audio/mpeg"
+                accept={MEDIA_EXTENSIONS.join(',')}
                 hidden
                 onChange={(e) => pickFile(e.target.files?.[0])}
               />
               <p className="create__drop-text">
-                {file ? file.name : 'Перетащите или выберите файл mp3'}
+                {file ? file.name : 'Перетащите или выберите MP3, WAV, FLAC, M4A, OGG или MP4'}
               </p>
             </div>
             {error && <p className="create__error">{error}</p>}
