@@ -84,6 +84,7 @@ export default function CreateProject({ onCreated }: { onCreated: () => void }) 
 
   return (
     <section className="create">
+      <div className="create__backdrop" aria-hidden="true" />
       <div className="create__text">
         <h1 className="create__title">Создание нового проекта</h1>
         <p className="create__subtitle">
