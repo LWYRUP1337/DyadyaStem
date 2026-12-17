@@ -3,3 +3,4 @@ services:
   worker:
     build:
       context: ./worker
+    volumes: !reset []

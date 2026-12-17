@@ -104,7 +104,12 @@ services:
     restart: unless-stopped
 
   worker:
-    build: ./worker
+    # Legacy monorepo build: ./worker
+    build:
+      context: ../dyadyastem-worker
+    image: dyadyastem-worker:local
+    hostname: dyadyastem-worker
+    init: true
     mem_limit: ${WORKER_MEM_LIMIT}
     environment:
       <<: [*storage-env, *limits-env]
@@ -112,7 +117,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       TASK_SOFT_TIME_LIMIT_SEC: ${TASK_SOFT_TIME_LIMIT_SEC:-1800}
     volumes:
-      - ./worker:/app
+      # Legacy bind mount: ./worker:/app
+      - worker_models:/home/app/.cache/torch
     depends_on:
       redis:
         condition: service_healthy
@@ -122,11 +128,12 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "celery -A cel inspect ping -d celery@$$HOSTNAME --timeout 5"]
-      interval: 30s
+      interval: 10s
       timeout: 10s
       retries: 5
       start_period: 30s
     restart: unless-stopped
+    stop_grace_period: 2m
 
   frontend:
     build: ./frontend
@@ -142,10 +149,11 @@ services:
       - "5173:5173"
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   postgres_data:
   redis_data:
   garage_meta:
   garage_data:
+  worker_models:
