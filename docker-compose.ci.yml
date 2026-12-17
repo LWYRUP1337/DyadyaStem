@@ -1,0 +1,5 @@
+# Main-repository CI runs with a single checkout while the external worker is local.
+services:
+  worker:
+    build:
+      context: ./worker
