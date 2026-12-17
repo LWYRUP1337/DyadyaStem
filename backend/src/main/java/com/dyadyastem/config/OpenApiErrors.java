@@ -79,7 +79,7 @@ class OpenApiErrors {
             addError(responses, "422", "Invalid path parameter or request fields", "id: invalid_value");
         }
         if (path.equals("/projects") && method == HttpMethod.POST) {
-            addError(responses, "400", "Invalid MP3", "invalid_mp3");
+            addError(responses, "400", "Invalid MP3 or empty media file", "invalid_mp3");
             addError(responses, "413", "Upload or track exceeds a limit", "file_too_large");
             responses.addApiResponse("409", new ApiResponse().description("Duplicate project or processing limit reached")
                     .content(json(new MediaType().schema(new ComposedSchema()
@@ -104,14 +104,14 @@ class OpenApiErrors {
         body.setRequired(true);
         Schema<?> upload = body.getContent().get("multipart/form-data").getSchema();
         upload.setRequired(List.of("model", "name"));
-        upload.setDescription("Provide exactly one source: an MP3 file or a direct HTTP(S) URL.");
+        upload.setDescription("Provide one file or direct HTTP(S) URL. Supported formats: MP3, WAV, FLAC, M4A, OGG, and MP4 with audio.");
         upload.setOneOf(List.of(new Schema<>().addRequiredItem("file"),
                 new Schema<>().addRequiredItem("source_url")));
         upload.getProperties().get("name").setMinLength(1);
         Schema<?> sourceUrl = upload.getProperties().get("source_url");
         sourceUrl.setFormat("uri");
         sourceUrl.setMaxLength(2048);
-        sourceUrl.setDescription("Direct HTTP(S) MP3 link, downloaded by the worker.");
+        sourceUrl.setDescription("Direct HTTP(S) media file URL, downloaded by the worker. YouTube and Spotify pages are unsupported.");
     }
 
     private static void documentRequestSchemas(OpenAPI api) {
