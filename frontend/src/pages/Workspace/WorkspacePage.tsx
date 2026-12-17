@@ -1,25 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { createFragment, getFragments, nextFragmentName } from '../../api/fragments'
 import { getProject } from '../../api/projects'
 import { workspaceState } from '../../api/state'
+import pick from '../../assets/pick-mini-icon.svg'
 import { AudioEngine, MIN_LOOP_DURATION } from '../../audio/AudioEngine'
 import FragmentsSidebar from '../../components/fragments/FragmentsSidebar'
-import LoopTimeline from '../../components/player/LoopTimeline'
+import LoopTimeline, { formatTime } from '../../components/player/LoopTimeline'
+import PlayerIcon from '../../components/player/PlayerIcon'
+import PlayerPopover from '../../components/player/PlayerPopover'
+import Slider from '../../components/player/Slider'
 import SpeedRampPopup from '../../components/player/SpeedRampPopup'
 import Waveform from '../../components/player/Waveform'
 import type { ProjectDetail, SpeedRampConfig, StemVolume, StemVolumes, Track, WorkspaceState } from '../../types'
-import '../../components/common/ConfirmModal.css'
 import './WorkspacePage.css'
 
 const defaultMix: StemVolume = { volume: 1, muted: false, solo: false }
+
+const stemNames = {
+  vocals: 'Вокал', drums: 'Барабаны', bass: 'Бас', other: 'Другое', guitar: 'Гитара', piano: 'Пианино',
+}
 
 export default function WorkspacePage() {
   const { id } = useParams()
   const engineRef = useRef<AudioEngine | null>(null)
   const stateRef = useRef<ReturnType<typeof workspaceState> | null>(null)
   const loopUpdateTimerRef = useRef<number | null>(null)
-  const bpmRef = useRef<HTMLDialogElement>(null)
   const tempoRef = useRef(1)
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({})
@@ -34,7 +40,7 @@ export default function WorkspacePage() {
   const [masterVolume, setMasterVolume] = useState(1)
   const [stemVolumes, setStemVolumes] = useState<StemVolumes>({})
   const [activeId, setActiveId] = useState<string | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [fragmentsOpen, setFragmentsOpen] = useState(false)
   const [fragmentRevision, setFragmentRevision] = useState(0)
   const [fragmentBusy, setFragmentBusy] = useState(false)
   const [fragmentError, setFragmentError] = useState('')
@@ -96,7 +102,7 @@ export default function WorkspacePage() {
     setLoopEnabled(false)
     setSpeedRamp(null)
     setActiveId(null)
-    setSidebarOpen(false)
+    setFragmentsOpen(false)
     setFragmentBusy(false)
     setFragmentError('')
     setError('')
@@ -285,7 +291,7 @@ export default function WorkspacePage() {
       const name = nextFragmentName(fragments.map((fragment) => fragment.name))
       await createFragment(project.id, { ...snapshot, name })
       if (engineRef.current !== engine) return
-      setSidebarOpen(true)
+      setFragmentsOpen(true)
       setFragmentRevision((revision) => revision + 1)
     } catch {
       if (engineRef.current === engine) setFragmentError('Не удалось сохранить фрагмент')
@@ -328,175 +334,186 @@ export default function WorkspacePage() {
   const isNameTruncated = nameCharacters.length > 18
   const displayName = isNameTruncated ? nameCharacters.slice(0, 15).join('') + '...' : project.name
   const tempoPercent = Number(tempo.toFixed(2))
+  const disabled = fragmentBusy || duration === 0
+  const hasSolo = project.tracks.some((track) => stemVolumes[track.stem_type]?.solo)
 
   return (
-    <main className={sidebarOpen ? 'workspace workspace--sidebar' : 'workspace'}>
-      <div className="workspace__body">
-        <div className="workspace__heading">
-          <h1 className="workspace__title" aria-label={isNameTruncated ? project.name : undefined}>
-            {isNameTruncated ? (
-              <span className="workspace__title-label tooltip-anchor">
-                <span className="workspace__title-preview" tabIndex={0}>{displayName}</span>
-                <span className="app-tooltip" aria-hidden="true">{project.name}</span>
-              </span>
-            ) : project.name}
-          </h1>
-          <button
-            className="workspace__button"
-            type="button"
-            aria-expanded={sidebarOpen}
-            disabled={duration === 0 || fragmentBusy}
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-          >
-            Фрагменты
-          </button>
-        </div>
+    <main className={loopEnabled ? 'workspace workspace--loop' : 'workspace'}>
+      <header className="workspace__heading">
+        <Link to="/" aria-label="К проектам"><img src={pick} alt="" /></Link>
+        <h1 className="workspace__title tooltip-anchor" aria-label={isNameTruncated ? project.name : undefined}>
+          <span className="workspace__title-preview" tabIndex={isNameTruncated ? 0 : undefined}>{displayName}</span>
+          {isNameTruncated && <span className="app-tooltip" aria-hidden="true">{project.name}</span>}
+        </h1>
+        {!loopEnabled && <PlayerIcon name="file" size={28} />}
+        <button
+          type="button"
+          className="workspace__jump"
+          aria-expanded={fragmentsOpen}
+          disabled={disabled}
+          onClick={() => setFragmentsOpen(!fragmentsOpen)}
+        >
+          Мои фрагменты <PlayerIcon name="menu" size={28} />
+        </button>
+      </header>
 
-        <label className="workspace__master">
-          Общая громкость
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={masterVolume}
-            disabled={fragmentBusy || duration === 0}
-            onChange={(event) => changeMasterVolume(event.currentTarget.valueAsNumber)}
-          />
-        </label>
-
-        <div className="workspace__tracks">
-          {project.tracks.map((track) => {
-            const mix = stemVolumes[track.stem_type] ?? defaultMix
-            return (
-              <div className="workspace__track" key={track.id}>
-                <div className="workspace__mix">
-                  <span className="workspace__track-name">{track.stem_type}</span>
-                  <div className="workspace__mix-buttons">
-                    <button
-                      type="button"
-                      aria-label={`Mute ${track.stem_type}`}
-                      aria-pressed={mix.muted}
-                      disabled={fragmentBusy}
-                      onClick={() => changeStemMix(track, { muted: !mix.muted })}
-                    >
-                      Mute
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Solo ${track.stem_type}`}
-                      aria-pressed={mix.solo}
-                      disabled={fragmentBusy}
-                      onClick={() => changeStemMix(track, { solo: !mix.solo })}
-                    >
-                      Solo
-                    </button>
-                  </div>
-                  <input
-                    type="range"
-                    aria-label={`Громкость ${track.stem_type}`}
-                    min={0}
-                    max={1}
-                    step={0.01}
+      <div className="workspace__tracks">
+        {project.tracks.map((track) => {
+          const mix = stemVolumes[track.stem_type] ?? defaultMix
+          const muted = mix.muted || (hasSolo && !mix.solo)
+          const icon = track.stem_type === 'other' && project.tracks.length === 4 ? 'guitar' : track.stem_type
+          return (
+            <div className="workspace__track" key={track.id} data-muted={muted}>
+              <div className="workspace__mix">
+                <PlayerIcon name={icon} size={40} />
+                <span>{stemNames[track.stem_type]}</span>
+                <div className="workspace__mix-buttons">
+                  <button
+                    type="button"
+                    aria-label={`Solo ${track.stem_type}`}
+                    title="Соло"
+                    aria-pressed={mix.solo}
+                    disabled={fragmentBusy}
+                    onClick={() => changeStemMix(track, { solo: !mix.solo })}
+                  >
+                    S
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Mute ${track.stem_type}`}
+                    title={mix.muted ? 'Включить звук' : 'Выключить звук'}
+                    aria-pressed={mix.muted}
+                    disabled={fragmentBusy}
+                    onClick={() => changeStemMix(track, { muted: !mix.muted })}
+                  >
+                    <PlayerIcon name={mix.muted ? 'muted' : 'speaker'} />
+                  </button>
+                  <Slider
+                    label={`Громкость ${track.stem_type}`}
                     value={mix.volume}
                     disabled={fragmentBusy}
-                    onChange={(event) => changeStemMix(track, { volume: event.currentTarget.valueAsNumber })}
+                    onChange={(volume) => changeStemMix(track, { volume })}
                   />
                 </div>
-                {peaks[track.id] ? (
-                  <Waveform
-                    peaks={peaks[track.id]}
-                    duration={duration}
-                    position={position}
-                    onSeek={seek}
-                  />
-                ) : (
-                  <span>Загрузка...</span>
-                )}
               </div>
-            )
-          })}
-        </div>
-
-        {loopEnabled && (
-          <div className="workspace__loop">
-            <span className="workspace__loop-range">{loopStart.toFixed(2)}–{loopEnd.toFixed(2)} с</span>
-            <LoopTimeline
-              duration={duration}
-              start={loopStart}
-              end={loopEnd}
-              onChange={changeLoop}
-            />
-            <button
-              className="workspace__button workspace__loop-save"
-              type="button"
-              disabled={fragmentBusy}
-              onClick={saveFragment}
-            >
-              Сохранить фрагмент
-            </button>
-          </div>
-        )}
-
-        <div className="workspace__controls">
-          <button className="workspace__button" type="button" disabled={fragmentBusy || duration === 0} onClick={togglePlayback}>
-            {playing ? 'Пауза' : 'Воспроизвести'}
-          </button>
-          <button className="workspace__button" type="button" disabled={fragmentBusy || duration < MIN_LOOP_DURATION} onClick={toggleLoop}>
-            {loopEnabled ? 'Выключить луп' : 'Включить луп'}
-          </button>
-          <button
-            className={tempoPercent === 100 ? 'workspace__button' : 'workspace__button workspace__button--active'}
-            type="button"
-            disabled={fragmentBusy || duration === 0}
-            aria-haspopup="dialog"
-            onClick={() => bpmRef.current?.showModal()}
+              <Waveform peaks={peaks[track.id]} />
+            </div>
+          )
+        })}
+        <div className="workspace__tempo">
+          <PlayerPopover
+            label="BPM"
+            trigger="bpm"
+            active={tempoPercent !== 100}
+            disabled={disabled}
+            onReset={() => changeTempo(100)}
           >
-            BPM
-          </button>
+            <label>
+              Скорость воспроизведения
+              <Slider
+                label="Скорость воспроизведения"
+                min={Math.min(70, Math.floor(tempo))}
+                max={loopEnabled && speedRamp ? speedRamp.max_percent : Math.max(130, Math.ceil(tempo))}
+                step={1}
+                value={tempo}
+                onChange={changeTempo}
+              />
+              {tempoPercent}%
+            </label>
+          </PlayerPopover>
           <SpeedRampPopup
             config={speedRamp}
             disabled={fragmentBusy || duration < MIN_LOOP_DURATION}
             onChange={changeSpeedRamp}
           />
         </div>
-        {fragmentError && <p className="workspace__error" role="alert">{fragmentError}</p>}
-
-        <dialog className="workspace__popup" ref={bpmRef} aria-label="BPM">
-          <label>
-            Скорость: {tempoPercent}%
-            <input
-              type="range"
-              min={Math.min(70, Math.floor(tempo))}
-              max={loopEnabled && speedRamp ? speedRamp.max_percent : Math.max(130, Math.ceil(tempo))}
-              value={tempo}
-              onChange={(event) => changeTempo(event.currentTarget.valueAsNumber)}
-            />
-          </label>
-          <div className="modal__actions">
-            <button className="modal__btn" type="button" onClick={() => changeTempo(100)}>
-              Сброс
-            </button>
-            <button className="modal__btn" type="button" onClick={() => bpmRef.current?.close()}>
-              Закрыть
-            </button>
-          </div>
-        </dialog>
-      </div>
-      {sidebarOpen && (
-        <div className="workspace__sidebar">
-          <FragmentsSidebar
-            projectId={project.id}
-            activeId={activeId}
-            refreshKey={fragmentRevision}
-            busy={fragmentBusy}
-            onOpen={(fragmentId) => void openFragment(fragmentId)}
-            onClose={() => setSidebarOpen(false)}
-            onDeleted={(fragmentId) => {
-              if (stateRef.current?.activeFragmentId === fragmentId) void openFragment(null, true)
-            }}
+        {duration > 0 && (
+          <LoopTimeline
+            duration={duration}
+            position={position}
+            enabled={loopEnabled}
+            start={loopStart}
+            end={loopEnd}
+            onChange={changeLoop}
+            onSeek={seek}
           />
+        )}
+      </div>
+
+      <div className="workspace__controls">
+        <label className="workspace__master" title="Общая громкость">
+          <PlayerIcon name="volume" size={30} />
+          <Slider
+            label="Общая громкость"
+            value={masterVolume}
+            disabled={disabled}
+            onChange={changeMasterVolume}
+          />
+        </label>
+
+        <div className="workspace__transport">
+          <button
+            type="button"
+            aria-label="В начало"
+            disabled={disabled}
+            onClick={() => seek(loopEnabled ? loopStart : 0)}
+          >
+            <PlayerIcon name="skip" size={44} />
+          </button>
+          <button
+            type="button"
+            aria-label={playing ? 'Пауза' : 'Воспроизвести'}
+            disabled={disabled}
+            onClick={togglePlayback}
+          >
+            <PlayerIcon name={playing ? 'pause' : 'play'} size={72} />
+          </button>
+          <button
+            type="button"
+            aria-label="В конец"
+            disabled={disabled}
+            onClick={() => seek(loopEnabled ? loopEnd - 0.02 : duration)}
+          >
+            <PlayerIcon name="skip" size={44} />
+          </button>
         </div>
+
+        <div className="workspace__tools">
+          <button
+            className="workspace__loop"
+            type="button"
+            aria-label={loopEnabled ? 'Выключить луп' : 'Включить луп'}
+            aria-pressed={loopEnabled}
+            disabled={fragmentBusy || duration < MIN_LOOP_DURATION}
+            onClick={toggleLoop}
+          >
+            {loopEnabled && <span>{formatTime(loopStart)} - {formatTime(loopEnd)}</span>}
+            <PlayerIcon name="loop" size={40} />
+          </button>
+          <button
+            className="workspace__save"
+            type="button"
+            disabled={fragmentBusy || !loopEnabled}
+            onClick={saveFragment}
+          >
+            Сохранить фрагмент
+          </button>
+        </div>
+      </div>
+
+      {fragmentError && <p className="workspace__error" role="alert">{fragmentError}</p>}
+      {fragmentsOpen && duration > 0 && (
+        <FragmentsSidebar
+          projectId={project.id}
+          activeId={activeId}
+          refreshKey={fragmentRevision}
+          busy={fragmentBusy}
+          onOpen={(fragmentId) => void openFragment(fragmentId)}
+          onClose={() => setFragmentsOpen(false)}
+          onDeleted={(fragmentId) => {
+            if (stateRef.current?.activeFragmentId === fragmentId) void openFragment(null, true)
+          }}
+        />
       )}
     </main>
   )

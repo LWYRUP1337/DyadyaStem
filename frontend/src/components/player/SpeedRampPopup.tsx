@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react'
 import type { SpeedRampConfig } from '../../types'
+import PlayerIcon from './PlayerIcon'
+import PlayerPopover from './PlayerPopover'
+import Slider from './Slider'
 
 const defaults: SpeedRampConfig = {
   repeats_to_speedup: 3,
@@ -8,9 +10,8 @@ const defaults: SpeedRampConfig = {
 }
 
 const fields = [
-  { key: 'repeats_to_speedup', label: 'Повторов до ускорения', min: 1, max: 10, suffix: '' },
-  { key: 'step_percent', label: 'Прибавка к скорости', min: 2, max: 25, suffix: '%' },
-  { key: 'max_percent', label: 'Предел скорости', min: 100, max: 150, suffix: '%' },
+  { key: 'step_percent', label: 'Шаг повышения скорости', min: 2, max: 25 },
+  { key: 'max_percent', label: 'Максимальная скорость', min: 100, max: 150 },
 ] as const
 
 interface Props {
@@ -20,62 +21,50 @@ interface Props {
 }
 
 export default function SpeedRampPopup({ config, disabled, onChange }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [draft, setDraft] = useState(defaults)
-
-  const apply = (value: SpeedRampConfig | null) => {
-    onChange(value)
-    dialog.current?.close()
-  }
+  const values = config ?? defaults
+  const repeats = values.repeats_to_speedup
 
   return (
-    <>
-      <button
-        className={config ? 'workspace__button workspace__button--active' : 'workspace__button'}
-        type="button"
-        disabled={disabled}
-        aria-haspopup="dialog"
-        onClick={() => {
-          setDraft(config ?? defaults)
-          dialog.current?.showModal()
-        }}
-      >
-        Speed up
-      </button>
-
-      <dialog className="workspace__popup" ref={dialog} aria-label="Speed up">
-        <form onSubmit={(event) => {
-          event.preventDefault()
-          apply(draft)
-        }}>
-          {fields.map(({ key, label, min, max, suffix }) => (
-            <label key={key}>
-              {label}: {draft[key]}{suffix}
-              <input
-                type="range"
-                min={min}
-                max={max}
-                value={draft[key]}
-                onChange={(event) => {
-                  const value = event.currentTarget.valueAsNumber
-                  setDraft((current) => ({ ...current, [key]: value }))
-                }}
-              />
-            </label>
-          ))}
-          <div className="modal__actions">
-            {config && (
-              <button className="modal__btn" type="button" onClick={() => apply(null)}>
-                Выключить
-              </button>
-            )}
-            <button className="modal__btn" type="button" onClick={() => dialog.current?.close()}>
-              Закрыть
-            </button>
-            <button className="modal__btn" type="submit">Применить</button>
-          </div>
-        </form>
-      </dialog>
-    </>
+    <PlayerPopover
+      label="Speed Ramp"
+      trigger={<><PlayerIcon name="bolt" />speed up</>}
+      disabled={disabled}
+      active={!!config}
+      onReset={() => onChange(null)}
+      onEnable={config ? undefined : () => onChange(defaults)}
+    >
+      <div>
+        Число циклов до ускорения:
+        <div className="workspace__repeats">
+          <output>{repeats}</output>
+          <button
+            type="button"
+            aria-label="Добавить цикл"
+            disabled={repeats === 10}
+            onClick={() => onChange({ ...values, repeats_to_speedup: repeats + 1 })}
+          >+</button>
+          <button
+            type="button"
+            aria-label="Убрать цикл"
+            disabled={repeats === 1}
+            onClick={() => onChange({ ...values, repeats_to_speedup: repeats - 1 })}
+          >−</button>
+        </div>
+      </div>
+      {fields.map(({ key, label, min, max }) => (
+        <label key={key}>
+          {label}:
+          <Slider
+            label={label}
+            min={min}
+            max={max}
+            step={1}
+            value={values[key]}
+            onChange={(value) => onChange({ ...values, [key]: value })}
+          />
+          <span>{key === 'step_percent' && '+'}{values[key]}%</span>
+        </label>
+      ))}
+    </PlayerPopover>
   )
 }

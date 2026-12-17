@@ -1,61 +1,36 @@
-import { MouseEvent, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import './Waveform.css'
 
-interface WaveformProps {
-  peaks: Float32Array
-  duration: number
-  position: number
-  onSeek: (position: number) => void
-}
-
-export default function Waveform({ peaks, duration, position, onSeek }: WaveformProps) {
+export default function Waveform({ peaks }: { peaks: Float32Array }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context) return
 
-    const width = canvas.clientWidth
-    const height = canvas.clientHeight
-    const pixelRatio = window.devicePixelRatio || 1
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      const ratio = window.devicePixelRatio
+      canvas.width = width * ratio
+      canvas.height = height * ratio
+      context.scale(ratio, ratio)
+      context.fillStyle = '#4b635a'
 
-    canvas.width = width * pixelRatio
-    canvas.height = height * pixelRatio
-
-    const context = canvas.getContext('2d')
-    if (!context) return
-
-    context.scale(pixelRatio, pixelRatio)
-    context.fillStyle = '#718086'
-
-    const barWidth = width / peaks.length
-    peaks.forEach((peak, index) => {
-      const barHeight = Math.max(1, peak * height)
-      context.fillRect(
-        index * barWidth,
-        (height - barHeight) / 2,
-        Math.max(1, barWidth * 0.7),
-        barHeight,
-      )
+      const count = Math.min(peaks.length, Math.round(width / 13.6))
+      for (let i = 0; i < count; i++) {
+        const samples = peaks.subarray(i * peaks.length / count, (i + 1) * peaks.length / count)
+        const average = samples.reduce((sum, peak) => sum + peak, 0) / samples.length
+        const bar = Math.max(2, average * height * 0.76)
+        const x = 12 + (i + 0.5) * (width - 24) / count
+        context.beginPath()
+        context.roundRect(x - 3, (height - bar) / 2, 6, bar, 2)
+        context.fill()
+      }
     })
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [peaks])
 
-    const progress = duration > 0 ? Math.min(Math.max(position / duration, 0), 1) : 0
-    context.fillStyle = '#73fbc5'
-    context.fillRect(progress * width, 0, 2, height)
-  }, [duration, peaks, position])
-
-  const handleClick = (event: MouseEvent<HTMLCanvasElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const progress = (event.clientX - bounds.left) / bounds.width
-    onSeek(progress * duration)
-  }
-
-  return (
-    <canvas
-      ref={canvasRef}
-      className="waveform"
-      aria-label="Волноформа дорожки"
-      onClick={handleClick}
-    />
-  )
+  return <canvas ref={canvasRef} className="waveform" aria-label="Волноформа дорожки" />
 }
