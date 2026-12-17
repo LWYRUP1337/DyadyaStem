@@ -6,22 +6,23 @@ DyadyaStem is a web app for practicing music with separated tracks. Upload an MP
 
 ## Run it locally
 
-You need Docker with Compose. From the repository root, copy `.env.example` to `.env` if you don't already have one, then start the stack.
+You need Docker with Compose and the separate `dyadyastem-worker` checkout next to this repository. From the repository root, copy `.env.example` to `.env` if you don't already have one, then start the stack.
 
 ```sh
 cp .env.example .env
-docker compose up --build
+docker compose up --build --wait
 ```
 
-On PowerShell, use `Copy-Item .env.example .env` for the first command. The first build takes a while because the worker image downloads PyTorch and both Demucs models.
+On PowerShell, use `Copy-Item .env.example .env` for the first command. The worker image build downloads PyTorch. Demucs downloads each model on first use and saves it in a Docker volume.
 
 Open [the app](http://localhost:5173), register, and upload a short MP3. The project appears in your list while it processes. Click **Открыть** (Open) when it's ready. If processing fails, you can retry from the project card.
 
 - [API health check](http://localhost:8000/health)
 - [Swagger UI](http://localhost:8000/docs)
 - [OpenAPI JSON](http://localhost:8000/openapi.json)
+- [Worker Swagger UI](http://localhost:8001/docs) and [worker readiness](http://localhost:8001/ready)
 
-To watch an upload move through the backend and worker, run `docker compose logs -f backend worker` in another terminal. The worker has a 5 GB memory limit by default. For work that doesn't involve audio processing, use `docker compose up --build frontend backend` to start the app and its infrastructure without the worker.
+To watch an upload move through the backend and worker, run `docker compose logs -f backend worker worker-api` in another terminal. The worker has a 5 GB memory limit by default. For work that doesn't involve audio processing, use `docker compose up --build frontend backend`.
 
 ## How an upload works
 
@@ -47,10 +48,11 @@ Run `./mvnw test` from `backend/`. The tests use embedded PostgreSQL. For schema
 
 ### Worker
 
-With the stack running, put a short MP3 in `worker/test-tracks/` and run the following command.
+With the stack running, upload a short MP3 in the browser or copy it into the worker for a command-line check.
 
 ```sh
-docker compose exec worker python dev_run.py track.mp3 htdemucs_6s
+docker compose cp ./track.mp3 worker:/tmp/track.mp3
+docker compose exec worker python dev_run.py /tmp/track.mp3 htdemucs_6s
 ```
 
 The script submits a project, waits for processing, and prints signed links to the stems. To print fresh links for an existing project, use `docker compose exec worker python dev_s3.py links PROJECT_ID`.
