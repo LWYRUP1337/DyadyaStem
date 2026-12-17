@@ -33,6 +33,10 @@ public class StorageService {
         return "sources/" + projectId + ".mp3";
     }
 
+    public static String mediaSourceKey(UUID projectId) {
+        return "sources/" + projectId + ".media";
+    }
+
     public static String stemsPrefix(UUID projectId) {
         return "stems/" + projectId + "/";
     }
@@ -42,7 +46,15 @@ public class StorageService {
     }
 
     public void putMp3(String key, InputStream content, long length) {
-        s3.putObject(b -> b.bucket(config.bucket()).key(key).contentType(MP3),
+        put(key, content, length, MP3);
+    }
+
+    public void putMedia(String key, InputStream content, long length) {
+        put(key, content, length, "application/octet-stream");
+    }
+
+    private void put(String key, InputStream content, long length, String contentType) {
+        s3.putObject(b -> b.bucket(config.bucket()).key(key).contentType(contentType),
                 RequestBody.fromInputStream(content, length));
     }
 
