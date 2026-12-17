@@ -4,3 +4,6 @@ services:
     build:
       context: ./worker
     volumes: !reset []
+
+  worker-api:
+    profiles: [external-worker]
