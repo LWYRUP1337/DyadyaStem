@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  WORKER_REVISION: ce4cdfa261a64c820af56a97dfb5662b9d315e8f
+  WORKER_BUILD_CONTEXT: .ci/dyadyastem-worker
+
 jobs:
   inventory:
     runs-on: ubuntu-latest
@@ -74,35 +78,60 @@ jobs:
 
   infrastructure:
     needs: inventory
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
     steps:
       - uses: actions/checkout@v4
+      - name: Check standalone worker access
+        env:
+          WORKER_TOKEN: ${{ secrets.DYADYASTEM_WORKER_READ_TOKEN }}
+        run: |
+          if [[ -z "$WORKER_TOKEN" ]]; then
+            echo "::error::Set DYADYASTEM_WORKER_READ_TOKEN with Contents: Read access to dyadyastem-worker."
+            exit 1
+          fi
+      - name: Check out the standalone worker
+        uses: actions/checkout@v4
+        with:
+          repository: LWYRUP1337/dyadyastem-worker
+          ref: ${{ env.WORKER_REVISION }}
+          token: ${{ secrets.DYADYASTEM_WORKER_READ_TOKEN }}
+          path: ${{ env.WORKER_BUILD_CONTEXT }}
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.9'
+      - name: Install FFmpeg for the worker tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - run: docker compose --env-file .env.example config --quiet
-      - run: python -m compileall -q worker infra/garage
-      - run: python -m pip install pytest==8.4.2 -r worker/requirements.txt
-      - run: python -m pytest -q
-        working-directory: worker
+      - run: python -m compileall -q infra/garage
+      - name: Run standalone worker tests
+        working-directory: ${{ env.WORKER_BUILD_CONTEXT }}
+        run: |
+          python -m pip install '.[test]'
+          python -m pytest -q
       - name: Build images on branches without browser integration
         if: needs.inventory.outputs.e2e != 'true'
         run: |
-          docker compose --env-file .env.example build worker
-          docker compose --env-file .env.example build backend frontend garage-init
+          docker compose --env-file .env.example build worker backend frontend garage-init
 
   e2e:
     needs: [inventory, backend, frontend, infrastructure]
     if: needs.inventory.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the standalone worker
+        uses: actions/checkout@v4
+        with:
+          repository: LWYRUP1337/dyadyastem-worker
+          ref: ${{ env.WORKER_REVISION }}
+          token: ${{ secrets.DYADYASTEM_WORKER_READ_TOKEN }}
+          path: ${{ env.WORKER_BUILD_CONTEXT }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
