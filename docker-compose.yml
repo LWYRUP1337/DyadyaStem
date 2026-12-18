@@ -104,9 +104,8 @@ services:
     restart: unless-stopped
 
   worker:
-    # Legacy monorepo build: ./worker
     build:
-      context: ../dyadyastem-worker
+      context: ${WORKER_BUILD_CONTEXT:-../dyadyastem-worker}
     image: dyadyastem-worker:local
     hostname: dyadyastem-worker
     init: true
@@ -117,7 +116,6 @@ services:
       REDIS_URL: redis://redis:6379/0
       TASK_SOFT_TIME_LIMIT_SEC: ${TASK_SOFT_TIME_LIMIT_SEC:-1800}
     volumes:
-      # Legacy bind mount: ./worker:/app
       - worker_models:/home/app/.cache/torch
     depends_on:
       redis:
