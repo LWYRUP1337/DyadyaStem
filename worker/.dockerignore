@@ -1,9 +1,0 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
-.env
-.git
-.pytest_cache/
-.mypy_cache/
-test-tracks/
