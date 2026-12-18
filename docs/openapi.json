@@ -27,6 +27,45 @@
                 }
               }
             }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         }
       },
@@ -38,6 +77,12 @@
             "multipart/form-data" : {
               "schema" : {
                 "type" : "object",
+                "description" : "Provide one file or direct HTTP(S) URL. Supported formats: MP3, WAV, FLAC, M4A, OGG, and MP4 with audio.",
+                "oneOf" : [ {
+                  "required" : [ "file" ]
+                }, {
+                  "required" : [ "source_url" ]
+                } ],
                 "properties" : {
                   "file" : {
                     "type" : "string",
@@ -46,7 +91,7 @@
                   "name" : {
                     "type" : "string",
                     "maxLength" : 100,
-                    "minLength" : 0
+                    "minLength" : 1
                   },
                   "model" : {
                     "type" : "string",
@@ -56,12 +101,20 @@
                     "type" : "string",
                     "maxLength" : 100,
                     "minLength" : 0
+                  },
+                  "source_url" : {
+                    "type" : "string",
+                    "format" : "uri",
+                    "description" : "Direct HTTP(S) media file URL, downloaded by the worker. YouTube and Spotify pages are unsupported.",
+                    "maxLength" : 2048,
+                    "minLength" : 0
                   }
                 },
-                "required" : [ "file" ]
+                "required" : [ "model", "name" ]
               }
             }
-          }
+          },
+          "required" : true
         },
         "responses" : {
           "202" : {
@@ -70,6 +123,116 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ProjectCreatedResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Duplicate project or processing limit reached",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ApiError"
+                  }, {
+                    "$ref" : "#/components/schemas/DuplicateProjectResponse"
+                  } ]
+                },
+                "example" : {
+                  "detail" : "duplicate_project",
+                  "id" : "47d19b3a-837b-4fe0-96f5-2fa6e2dd7f59",
+                  "status" : "processing"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid MP3 or empty media file",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "invalid_mp3"
+                }
+              }
+            }
+          },
+          "413" : {
+            "description" : "Upload or track exceeds a limit",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "file_too_large"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
                 }
               }
             }
@@ -91,12 +254,304 @@
           }
         } ],
         "responses" : {
+          "409" : {
+            "description" : "Project is not in error or processing limit reached",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "examples" : {
+                  "not_in_error" : {
+                    "value" : {
+                      "detail" : "not_in_error"
+                    }
+                  },
+                  "too_many_processing" : {
+                    "value" : {
+                      "detail" : "too_many_processing"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "202" : {
             "description" : "Accepted",
             "content" : {
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ProjectCreatedResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/fragments" : {
+      "get" : {
+        "tags" : [ "fragments" ],
+        "operationId" : "listFragments",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FragmentListResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "fragments" ],
+        "operationId" : "createFragment",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FragmentCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FragmentResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
                 }
               }
             }
@@ -128,6 +583,61 @@
                 }
               }
             }
+          },
+          "429" : {
+            "$ref" : "#/components/responses/AuthRateLimited"
+          },
+          "409" : {
+            "description" : "Email already registered",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "email_taken"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         },
         "security" : [ ]
@@ -140,6 +650,48 @@
         "responses" : {
           "204" : {
             "description" : "No Content"
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "429" : {
+            "$ref" : "#/components/responses/AuthRateLimited"
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         }
       }
@@ -165,6 +717,61 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/AuthResponse"
+                }
+              }
+            }
+          },
+          "429" : {
+            "$ref" : "#/components/responses/AuthRateLimited"
+          },
+          "401" : {
+            "description" : "Invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "invalid_credentials"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
                 }
               }
             }
@@ -197,6 +804,48 @@
                 }
               }
             }
+          },
+          "429" : {
+            "$ref" : "#/components/responses/AuthRateLimited"
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         },
         "security" : [ ]
@@ -222,6 +871,71 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ProjectStateResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
                 }
               }
             }
@@ -260,6 +974,396 @@
                 }
               }
             }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{id}/fragments/{fragment_id}" : {
+      "get" : {
+        "tags" : [ "fragments" ],
+        "operationId" : "getFragment",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "fragment_id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FragmentResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "fragments" ],
+        "operationId" : "deleteFragment",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "fragment_id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "fragments" ],
+        "operationId" : "renameFragment",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "fragment_id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FragmentRenameRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FragmentResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         }
       }
@@ -287,6 +1391,71 @@
                 }
               }
             }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         }
       },
@@ -305,6 +1474,184 @@
         "responses" : {
           "204" : {
             "description" : "No Content"
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "projects" ],
+        "operationId" : "rename",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProjectRenameRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectRenameResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid request body or fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "validation_error"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "Unsupported media type",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unsupported_media_type"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         }
       }
@@ -332,6 +1679,138 @@
                 }
               }
             }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Project or fragment not found",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "not_found"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "Invalid path parameter or request fields",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "id: invalid_value"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/export" : {
+      "get" : {
+        "tags" : [ "export" ],
+        "operationId" : "export",
+        "responses" : {
+          "200" : {
+            "description" : "XLSX workbook with projects and fragments",
+            "headers" : {
+              "Content-Disposition" : {
+                "description" : "Attachment named dyadyastem_export_<MM-DD-YYYY>.xlsx",
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required or invalid credentials",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         }
       }
@@ -350,13 +1829,118 @@
                 }
               }
             }
+          },
+          "401" : {
+            "description" : "Authentication required or user unavailable",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "unauthorized"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Forbidden",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "forbidden"
+                }
+              }
+            }
+          },
+          "429" : {
+            "$ref" : "#/components/responses/AuthRateLimited"
+          },
+          "500" : {
+            "description" : "Internal server error",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                },
+                "example" : {
+                  "detail" : "internal_error"
+                }
+              }
+            }
           }
         }
+      }
+    },
+    "/health" : {
+      "get" : {
+        "tags" : [ "system" ],
+        "summary" : "Get backend health",
+        "operationId" : "health",
+        "responses" : {
+          "200" : {
+            "description" : "Health status",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "status" : {
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "status" ]
+                },
+                "example" : {
+                  "status" : "UP"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Service unavailable",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "properties" : {
+                    "status" : {
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "status" ]
+                },
+                "example" : {
+                  "status" : "DOWN"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
       }
     }
   },
   "components" : {
     "schemas" : {
+      "DuplicateProjectResponse" : {
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "processing", "ready", "error" ]
+          }
+        }
+      },
       "ProjectCreatedResponse" : {
         "properties" : {
           "id" : {
@@ -366,6 +1950,166 @@
           "status" : {
             "type" : "string",
             "enum" : [ "processing", "ready", "error" ]
+          }
+        }
+      },
+      "FragmentCreateRequest" : {
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 1
+          },
+          "loop_start" : {
+            "type" : "number",
+            "format" : "double",
+            "minimum" : 0
+          },
+          "loop_end" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "master_volume" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0
+          },
+          "tempo_ratio" : {
+            "type" : "number",
+            "format" : "double",
+            "exclusiveMinimum" : 0
+          },
+          "stem_volumes" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/components/schemas/StemMixRequest"
+              },
+              "propertyNames" : {
+                "type" : "string",
+                "enum" : [ "vocals", "drums", "bass", "other", "guitar", "piano" ]
+              }
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "speed_ramp_config" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SpeedRampConfig"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "loop_end", "loop_start", "master_volume", "name", "tempo_ratio" ]
+      },
+      "SpeedRampConfig" : {
+        "properties" : {
+          "repeats_to_speedup" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 1
+          },
+          "step_percent" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 25,
+            "minimum" : 2
+          },
+          "max_percent" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 150,
+            "minimum" : 100
+          }
+        }
+      },
+      "StemMixRequest" : {
+        "properties" : {
+          "volume" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0
+          },
+          "muted" : {
+            "type" : "boolean"
+          },
+          "solo" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "muted", "solo", "volume" ]
+      },
+      "FragmentResponse" : {
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "project_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "loop_start" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "loop_end" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "master_volume" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "tempo_ratio" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "best_tempo_ratio" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "practice_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "stem_volumes" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/StemMix"
+            }
+          },
+          "speed_ramp_config" : {
+            "$ref" : "#/components/schemas/SpeedRampConfig"
+          },
+          "last_practiced_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "StemMix" : {
+        "properties" : {
+          "volume" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "muted" : {
+            "type" : "boolean"
+          },
+          "solo" : {
+            "type" : "boolean"
           }
         }
       },
@@ -439,33 +2183,15 @@
           }
         }
       },
-      "SpeedRampConfig" : {
-        "properties" : {
-          "repeats_to_speedup" : {
-            "type" : "integer",
-            "format" : "int32",
-            "maximum" : 10,
-            "minimum" : 1
-          },
-          "step_percent" : {
-            "type" : "integer",
-            "format" : "int32",
-            "maximum" : 25,
-            "minimum" : 2
-          },
-          "max_percent" : {
-            "type" : "integer",
-            "format" : "int32",
-            "maximum" : 150,
-            "minimum" : 100
-          }
-        }
-      },
       "StatePatchRequest" : {
         "properties" : {
           "active_fragment_id" : {
-            "type" : "string",
-            "format" : "uuid"
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "uuid"
+            }, {
+              "type" : "null"
+            } ]
           },
           "master_volume" : {
             "type" : "number",
@@ -476,38 +2202,66 @@
           "tempo_ratio" : {
             "type" : "number",
             "format" : "double",
-            "minimum" : 0
+            "exclusiveMinimum" : 0
           },
           "stem_volumes" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "$ref" : "#/components/schemas/StemMix"
-            }
+            "anyOf" : [ {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/components/schemas/StemMixRequest"
+              },
+              "propertyNames" : {
+                "type" : "string",
+                "enum" : [ "vocals", "drums", "bass", "other", "guitar", "piano" ]
+              }
+            }, {
+              "type" : "null"
+            } ]
           },
           "loop_start" : {
-            "type" : "number",
-            "format" : "double"
+            "anyOf" : [ {
+              "type" : "number",
+              "format" : "double"
+            }, {
+              "type" : "null"
+            } ]
           },
           "loop_end" : {
-            "type" : "number",
-            "format" : "double"
+            "anyOf" : [ {
+              "type" : "number",
+              "format" : "double"
+            }, {
+              "type" : "null"
+            } ]
           },
           "speed_ramp_config" : {
-            "$ref" : "#/components/schemas/SpeedRampConfig"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SpeedRampConfig"
+            }, {
+              "type" : "null"
+            } ]
           }
-        }
+        },
+        "required" : [ "active_fragment_id" ]
       },
-      "StemMix" : {
+      "ProjectRenameRequest" : {
         "properties" : {
-          "volume" : {
-            "type" : "number",
-            "format" : "double"
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 1
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "ProjectRenameResponse" : {
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
           },
-          "muted" : {
-            "type" : "boolean"
-          },
-          "solo" : {
-            "type" : "boolean"
+          "name" : {
+            "type" : "string"
           }
         }
       },
@@ -544,6 +2298,16 @@
           }
         }
       },
+      "FragmentRenameRequest" : {
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 1
+          }
+        },
+        "required" : [ "name" ]
+      },
       "ProjectListResponse" : {
         "properties" : {
           "projects" : {
@@ -566,6 +2330,10 @@
           "status" : {
             "type" : "string",
             "enum" : [ "processing", "ready", "error" ]
+          },
+          "model" : {
+            "type" : "string",
+            "enum" : [ "htdemucs", "htdemucs_6s" ]
           },
           "duration_sec" : {
             "type" : "integer",
@@ -635,6 +2403,78 @@
           },
           "error_message" : {
             "type" : "string"
+          }
+        }
+      },
+      "FragmentListItem" : {
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "loop_start" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "loop_end" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "tempo_ratio" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "last_practiced_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "FragmentListResponse" : {
+        "properties" : {
+          "fragments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FragmentListItem"
+            }
+          }
+        }
+      },
+      "ApiError" : {
+        "type" : "object",
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "detail" ]
+      }
+    },
+    "responses" : {
+      "AuthRateLimited" : {
+        "description" : "Authentication request limit exceeded",
+        "headers" : {
+          "Retry-After" : {
+            "description" : "Whole seconds until another request may be sent",
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "minimum" : 1
+            },
+            "example" : 60
+          }
+        },
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ApiError"
+            },
+            "example" : {
+              "detail" : "rate_limited"
+            }
           }
         }
       }

@@ -65,8 +65,8 @@ for (const [model, stems] of [
     expect(project.tracks.map((track) => track.stem_type).sort()).toEqual(stems)
 
     await expect(page.getByRole('heading', { name: projectName })).toBeVisible()
-    // Waveforms render only after Web Audio has fetched and decoded the stems.
-    await expect(page.locator('.workspace__track canvas')).toHaveCount(stems.length)
+    // Count each decoded waveform once, excluding its decorative loop overlay.
+    await expect(page.locator('.workspace__track .waveform canvas[aria-label]')).toHaveCount(stems.length)
     await page.getByRole('button', { name: 'Воспроизвести' }).click()
     await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible()
     await page.getByRole('button', { name: 'Пауза' }).click()
@@ -74,9 +74,9 @@ for (const [model, stems] of [
 
     await page.goto('/')
     await expect(card).toBeVisible()
-    page.once('dialog', (dialog) => dialog.accept())
     const deleted = apiResponse(page, 'DELETE', `/projects/${id}`)
     await card.getByTitle('Удалить').click()
+    await page.locator('.modal').getByRole('button', { name: 'Удалить', exact: true }).click()
     expect((await deleted).status()).toBe(204)
     await expect(card).toHaveCount(0)
     await page.reload()

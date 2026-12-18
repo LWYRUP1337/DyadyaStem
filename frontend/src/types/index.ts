@@ -22,7 +22,7 @@ export interface ProjectListItem {
   id: string
   name: string
   status: ProjectStatus
-  model?: ProjectModel // бэкенд пока не отдаёт в списке
+  model: ProjectModel
   //model: ProjectModel // ждём согласования с бэкендом, см. вопрос про model
   duration_sec: number | null
   error_message: string | null

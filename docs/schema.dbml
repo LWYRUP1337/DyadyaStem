@@ -20,12 +20,14 @@ Table projects {
   duration_sec integer
   source_url varchar(2048)
   source_file_key varchar(255)
+  file_hash varchar(64)
   error_message text
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     (user_id, status)
+    (user_id, file_hash, model) [unique, name: 'uq_projects_user_file_hash_model']
   }
 }
 

@@ -48,6 +48,17 @@ export async function getProject(id: string): Promise<ProjectDetail> {
   return request(`/projects/${id}`)
 }
 
+export async function renameProject(id: string, name: string): Promise<{ id: string; name: string }> {
+  if (USE_MOCKS) {
+    await wait()
+    const project = mockProjects.find((item) => item.id === id)
+    if (!project) throw new Error('not found')
+    project.name = name.trim()
+    return { id, name: project.name }
+  }
+  return request(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+}
+
 export async function deleteProject(id: string): Promise<void> {
   if (USE_MOCKS) {
     await wait()
@@ -120,3 +131,27 @@ export async function getProjectStatus(id: string): Promise<ProjectStatusRespons
   }
   return request(`/projects/${id}/status`)
 }
+
+export async function createProjectFromUrl(
+  name: string,
+  model: ProjectModel,
+  source_url: string,
+  song_title: string,
+): Promise<{ id: string; status: 'processing' }> {
+  if (USE_MOCKS) {
+    await wait(300)
+    const id = String(Date.now() + Math.random())
+    mockProjects = [
+      { id, name, status: 'processing', model, duration_sec: null, error_message: null, created_at: new Date().toISOString() },
+      ...mockProjects,
+    ]
+    return { id, status: 'processing' }
+  }
+  const form = new FormData()
+  form.append('name', name)
+  form.append('model', model)
+  form.append('source_url', source_url)
+  if (song_title) form.append('song_title', song_title)
+  return request('/projects', { method: 'POST', body: form })
+}
+

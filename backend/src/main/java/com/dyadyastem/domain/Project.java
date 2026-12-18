@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import jakarta.persistence.Column;
@@ -17,6 +18,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
+@DynamicUpdate
 @Table(name = "projects")
 public class Project {
 
@@ -42,6 +44,9 @@ public class Project {
     @Column(nullable = false, length = 16)
     private SeparationModel model;
 
+    @Column(name = "file_hash", length = 64, updatable = false)
+    private String fileHash;
+
     @Column(name = "duration_sec")
     private Integer durationSec;
 
@@ -66,10 +71,15 @@ public class Project {
     }
 
     public Project(User user, String name, String songTitle, SeparationModel model) {
+        this(user, name, songTitle, model, null);
+    }
+
+    public Project(User user, String name, String songTitle, SeparationModel model, String fileHash) {
         this.user = user;
         this.name = name;
         this.songTitle = songTitle;
         this.model = model;
+        this.fileHash = fileHash;
         this.status = ProjectStatus.PROCESSING;
     }
 

@@ -1,61 +1,61 @@
-import { MouseEvent, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import './Waveform.css'
 
-interface WaveformProps {
-  peaks: Float32Array
-  duration: number
-  position: number
-  onSeek: (position: number) => void
-}
-
-export default function Waveform({ peaks, duration, position, onSeek }: WaveformProps) {
+export default function Waveform({ peaks, loopClip }: { peaks: Float32Array; loopClip?: string }) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const selectionRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
+    const root = rootRef.current
     const canvas = canvasRef.current
-    if (!canvas) return
+    const selection = selectionRef.current
+    const context = canvas?.getContext('2d')
+    const selectionContext = selection?.getContext('2d')
+    if (!root || !canvas || !context || !selection || !selectionContext) return
 
-    const width = canvas.clientWidth
-    const height = canvas.clientHeight
-    const pixelRatio = window.devicePixelRatio || 1
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      const ratio = window.devicePixelRatio
+      canvas.width = Math.round(width * ratio)
+      canvas.height = Math.round(height * ratio)
+      selection.width = canvas.width
+      selection.height = canvas.height
+      if (!canvas.width || !canvas.height) return
+      context.scale(canvas.width / width, canvas.height / height)
 
-    canvas.width = width * pixelRatio
-    canvas.height = height * pixelRatio
+      if (!peaks.length) return
 
-    const context = canvas.getContext('2d')
-    if (!context) return
+      const count = Math.min(peaks.length, Math.max(1, Math.round(width / 3)))
+      const step = width / count
+      const barWidth = step * 0.65
+      context.fillStyle = '#929292'
+      for (let column = 0; column < count; column++) {
+        const start = Math.floor(column * peaks.length / count)
+        const end = Math.floor((column + 1) * peaks.length / count)
+        let peak = 0
+        for (let index = start; index < end; index++) peak = Math.max(peak, peaks[index])
 
-    context.scale(pixelRatio, pixelRatio)
-    context.fillStyle = '#718086'
+        const barHeight = peak * height * 0.72
+        if (barHeight < 1) continue
+        const x = (column + 0.5) * step - barWidth / 2
+        context.fillRect(x, (height - barHeight) / 2, barWidth, barHeight)
+      }
 
-    const barWidth = width / peaks.length
-    peaks.forEach((peak, index) => {
-      const barHeight = Math.max(1, peak * height)
-      context.fillRect(
-        index * barWidth,
-        (height - barHeight) / 2,
-        Math.max(1, barWidth * 0.7),
-        barHeight,
-      )
+      // Reuse the wave pixels so dragging the loop only changes the CSS clip.
+      selectionContext.drawImage(canvas, 0, 0)
+      selectionContext.globalCompositeOperation = 'source-in'
+      selectionContext.fillStyle = '#8cc9b4'
+      selectionContext.fillRect(0, 0, selection.width, selection.height)
     })
-
-    const progress = duration > 0 ? Math.min(Math.max(position / duration, 0), 1) : 0
-    context.fillStyle = '#73fbc5'
-    context.fillRect(progress * width, 0, 2, height)
-  }, [duration, peaks, position])
-
-  const handleClick = (event: MouseEvent<HTMLCanvasElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const progress = (event.clientX - bounds.left) / bounds.width
-    onSeek(progress * duration)
-  }
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [peaks])
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="waveform"
-      aria-label="Волноформа дорожки"
-      onClick={handleClick}
-    />
+    <div className="waveform" ref={rootRef}>
+      <canvas ref={canvasRef} aria-label="Волновая форма дорожки" />
+      <canvas ref={selectionRef} aria-hidden="true" hidden={!loopClip} style={{ clipPath: loopClip }} />
+    </div>
   )
 }

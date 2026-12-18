@@ -1,8 +1,6 @@
 package com.dyadyastem.config;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -11,7 +9,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -26,10 +23,13 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.web.filter.CorsFilter;
 
+import com.dyadyastem.security.AuthRateLimitFilter;
+import com.dyadyastem.security.AuthRateLimiter;
+import com.dyadyastem.web.dto.ApiError;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
-import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -43,17 +43,22 @@ public class SecurityConfig {
     private static final int MIN_SECRET_BYTES = 32;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper json) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper json, AppProperties properties)
+            throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, e) -> {
             response.setHeader("WWW-Authenticate", "Bearer");
-            writeDetail(response, json, HttpStatus.UNAUTHORIZED, "unauthorized");
+            ApiError.write(response, json, HttpStatus.UNAUTHORIZED, "unauthorized");
         };
         AccessDeniedHandler forbidden = (request, response, e) ->
-                writeDetail(response, json, HttpStatus.FORBIDDEN, "forbidden");
+                ApiError.write(response, json, HttpStatus.FORBIDDEN, "forbidden");
+
+        AppProperties.AuthRateLimit limit = properties.authRateLimit();
+        AuthRateLimiter limiter = new AuthRateLimiter(limit.maxRequests(), limit.window(), limit.maxClients());
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
+                .addFilterAfter(new AuthRateLimitFilter(limiter, json), CorsFilter.class)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // стандартные форма входа, basic и /logout от Spring не нужны: вход и выход — наши эндпоинты /auth/*
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -95,14 +100,5 @@ public class SecurityConfig {
             throw new IllegalStateException("JWT_SECRET must be at least " + MIN_SECRET_BYTES + " bytes for HS256");
         }
         return new SecretKeySpec(secret, "HmacSHA256");
-    }
-
-    /** Ошибки фильтров безопасности до контроллеров не доходят, поэтому {@code { "detail" }} пишем сами. */
-    private static void writeDetail(HttpServletResponse response, JsonMapper json, HttpStatus status, String detail)
-            throws IOException {
-        response.setStatus(status.value());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        json.writeValue(response.getOutputStream(), Map.of("detail", detail));
     }
 }

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import com.dyadyastem.dao.ProjectDao;
 import com.dyadyastem.domain.Project;
 import com.dyadyastem.domain.ProjectStatus;
+import com.dyadyastem.domain.SeparationModel;
 import com.dyadyastem.repository.ProjectRepository;
 
 @Repository
@@ -38,6 +39,11 @@ class JpaProjectDao implements ProjectDao {
     @Override
     public List<Project> findByUserIdNewestFirst(UUID userId) {
         return projects.findByUserIdOrderByCreatedAtDesc(userId);
+    }
+
+    @Override
+    public Optional<Project> findByUserIdAndFileHashAndModel(UUID userId, String fileHash, SeparationModel model) {
+        return projects.findByUserIdAndFileHashAndModel(userId, fileHash, model);
     }
 
     @Override

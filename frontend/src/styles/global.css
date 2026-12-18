@@ -8,3 +8,32 @@ body {
 * {
   box-sizing: border-box;
 }
+
+.tooltip-anchor {
+  position: relative;
+}
+
+.app-tooltip {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 50%;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 32px));
+  padding: 7px 11px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-main);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tooltip-anchor:hover > .app-tooltip,
+.tooltip-anchor > :focus-visible + .app-tooltip {
+  visibility: visible;
+}

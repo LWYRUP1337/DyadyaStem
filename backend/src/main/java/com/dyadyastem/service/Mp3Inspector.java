@@ -21,19 +21,18 @@ public class Mp3Inspector {
         this.maxDurationSec = properties.limits().maxDurationSec();
     }
 
-    public long check(Path file) {
-        long seconds;
+    public void check(Path file) {
+        long durationMs;
         try {
-            seconds = new Mp3File(file.toFile()).getLengthInSeconds();
+            durationMs = new Mp3File(file.toFile()).getLengthInMilliseconds();
         } catch (InvalidDataException | UnsupportedTagException | IOException | RuntimeException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_mp3");
         }
-        if (seconds <= 0) {
+        if (durationMs <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_mp3");
         }
-        if (seconds > maxDurationSec) {
+        if (durationMs > maxDurationSec * 1000L) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "file_too_large");
         }
-        return seconds;
     }
 }
