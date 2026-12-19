@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { createFragment, getFragments, nextFragmentName } from '../../api/fragments'
 import { getProject } from '../../api/projects'
-import { workspaceState } from '../../api/state'
+import { DEFAULT_MASTER_VOLUME, workspaceState } from '../../api/state'
 import pick from '../../assets/pick-mini-icon.svg'
 import { AudioEngine, MIN_LOOP_DURATION } from '../../audio/AudioEngine'
 import FragmentsSidebar from '../../components/fragments/FragmentsSidebar'
@@ -100,7 +100,7 @@ export default function WorkspacePage() {
   const [loopEnd, setLoopEnd] = useState(1)
   const [tempo, setTempo] = useState(100)
   const [speedRamp, setSpeedRamp] = useState<SpeedRampConfig | null>(null)
-  const [masterVolume, setMasterVolume] = useState(1)
+  const [masterVolume, setMasterVolume] = useState(DEFAULT_MASTER_VOLUME)
   const [stemVolumes, setStemVolumes] = useState<StemVolumes>({})
   const [activeId, setActiveId] = useState<string | null>(null)
   const [fragmentsOpen, setFragmentsOpen] = useState(false)

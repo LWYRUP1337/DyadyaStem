@@ -90,7 +90,7 @@
 | --- | --- | --- |
 | project_id | UUID | PK и FK → projects, cascade |
 | active_fragment_id | UUID, nullable | FK → fragments, set null; `null` = открыт черновик |
-| master_volume | float | 0–1, по умолчанию 1.0 |
+| master_volume | float | 0–1, по умолчанию 0.6 для нового проекта |
 | tempo_ratio | float | по умолчанию 1.0 |
 | stem_volumes | jsonb | см. выше |
 | loop_start, loop_end | float, nullable | точки A и B в секундах |
