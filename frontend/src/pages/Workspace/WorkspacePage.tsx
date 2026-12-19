@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { createFragment, getFragments, nextFragmentName } from '../../api/fragments'
 import { getProject } from '../../api/projects'
-import { workspaceState } from '../../api/state'
+import { DEFAULT_MASTER_VOLUME, workspaceState } from '../../api/state'
 import pick from '../../assets/pick-mini-icon.svg'
-import { AudioEngine, MIN_LOOP_DURATION } from '../../audio/AudioEngine'
+import { AudioEngine, MIN_LOOP_DURATION, type WaveformPeaks } from '../../audio/AudioEngine'
 import FragmentsSidebar from '../../components/fragments/FragmentsSidebar'
 import LoopTimeline, { formatTime } from '../../components/player/LoopTimeline'
 import PlayerIcon from '../../components/player/PlayerIcon'
@@ -16,9 +16,20 @@ import type { ProjectDetail, SpeedRampConfig, StemVolume, StemVolumes, Track, Wo
 import './WorkspacePage.css'
 
 const defaultMix: StemVolume = { volume: 1, muted: false, solo: false }
+const fullTimeline = { zoom: 1, start: 0 }
+const MIN_TIMELINE_WINDOW = 1
 
 const stemNames = {
   vocals: 'Вокал', drums: 'Барабаны', bass: 'Бас', other: 'Другое', guitar: 'Гитара', piano: 'Пианино',
+}
+
+function applyStemVolumes(engine: AudioEngine, tracks: Track[], volumes: StemVolumes | null) {
+  for (const track of tracks) {
+    const mix = volumes?.[track.stem_type] ?? defaultMix
+    engine.setTrackVolume(track.id, mix.volume)
+    engine.setMuted(track.id, mix.muted)
+    engine.setSolo(track.id, mix.solo)
+  }
 }
 
 function WorkspaceSkeleton({ trackCount }: { trackCount: number }) {
@@ -87,10 +98,12 @@ export default function WorkspacePage() {
   const stateRef = useRef<ReturnType<typeof workspaceState> | null>(null)
   const loopUpdateTimerRef = useRef<number | null>(null)
   const tempoRef = useRef(1)
+  const fragmentsTriggerRef = useRef<HTMLButtonElement>(null)
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [loadingTrackCount, setLoadingTrackCount] = useState(4)
-  const [peaks, setPeaks] = useState<Record<string, Float32Array>>({})
+  const [peaks, setPeaks] = useState<Record<string, WaveformPeaks>>({})
   const [duration, setDuration] = useState(0)
+  const [timelineView, setTimelineView] = useState(fullTimeline)
   const [position, setPosition] = useState(0)
   const [dragPosition, setDragPosition] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
@@ -99,7 +112,7 @@ export default function WorkspacePage() {
   const [loopEnd, setLoopEnd] = useState(1)
   const [tempo, setTempo] = useState(100)
   const [speedRamp, setSpeedRamp] = useState<SpeedRampConfig | null>(null)
-  const [masterVolume, setMasterVolume] = useState(1)
+  const [masterVolume, setMasterVolume] = useState(DEFAULT_MASTER_VOLUME)
   const [stemVolumes, setStemVolumes] = useState<StemVolumes>({})
   const [activeId, setActiveId] = useState<string | null>(null)
   const [fragmentsOpen, setFragmentsOpen] = useState(false)
@@ -107,6 +120,30 @@ export default function WorkspacePage() {
   const [fragmentBusy, setFragmentBusy] = useState(false)
   const [fragmentError, setFragmentError] = useState('')
   const [error, setError] = useState('')
+
+  const closeFragments = useCallback(() => setFragmentsOpen(false), [])
+  const maxZoom = Math.max(1, duration / MIN_TIMELINE_WINDOW)
+
+  const changeTimelineZoom = useCallback((factor: number, anchorRatio: number) => {
+    setTimelineView((current) => {
+      const zoom = Math.min(maxZoom, Math.max(1, current.zoom * factor))
+      if (zoom === current.zoom) return current
+      if (zoom === 1) return fullTimeline
+
+      const currentDuration = duration / current.zoom
+      const nextDuration = duration / zoom
+      const start = Math.min(duration - nextDuration, Math.max(0, current.start + anchorRatio * (currentDuration - nextDuration)))
+      return { zoom, start }
+    })
+  }, [duration, maxZoom])
+
+  const panTimeline = useCallback((viewFraction: number) => {
+    setTimelineView((current) => {
+      const windowDuration = duration / current.zoom
+      const start = Math.min(duration - windowDuration, Math.max(0, current.start + viewFraction * windowDuration))
+      return current.start === start ? current : { ...current, start }
+    })
+  }, [duration])
 
   const syncTempo = (ratio: number) => {
     if (tempoRef.current === ratio) return
@@ -123,12 +160,7 @@ export default function WorkspacePage() {
     engine.setTempo(ratio)
     engine.setSpeedRamp(state.speed_ramp_config)
     engine.setMasterVolume(state.master_volume)
-    for (const track of tracks) {
-      const mix = state.stem_volumes?.[track.stem_type] ?? defaultMix
-      engine.setTrackVolume(track.id, mix.volume)
-      engine.setMuted(track.id, mix.muted)
-      engine.setSolo(track.id, mix.solo)
-    }
+    applyStemVolumes(engine, tracks, state.stem_volumes)
 
     const start = state.loop_start
     const end = state.loop_end === null ? null : Math.min(state.loop_end, engine.duration)
@@ -160,6 +192,7 @@ export default function WorkspacePage() {
     setProject(null)
     setLoadingTrackCount(4)
     setDuration(0)
+    setTimelineView(fullTimeline)
     setPosition(0)
     setDragPosition(null)
     setPlaying(false)
@@ -260,22 +293,25 @@ export default function WorkspacePage() {
     }
   }
 
-  const seek = async (nextPosition: number, resumePlayback = false) => {
+  const seek = async (nextPosition: number, { resumePlayback = false, clampToLoop = false } = {}) => {
     const engine = engineRef.current
     if (!engine || fragmentBusy) return
 
-    // An explicit jump beyond A/B exits the loop so playback starts at the requested time.
-    const exitLoop = loopEnabled && (nextPosition < loopStart || nextPosition >= loopEnd)
-    if (exitLoop) {
-      if (loopUpdateTimerRef.current !== null) {
-        window.clearTimeout(loopUpdateTimerRef.current)
-        loopUpdateTimerRef.current = null
+    const exitLoop = !clampToLoop && loopEnabled && (nextPosition < loopStart || nextPosition >= loopEnd)
+    if ((exitLoop || clampToLoop) && loopUpdateTimerRef.current !== null) {
+      window.clearTimeout(loopUpdateTimerRef.current)
+      loopUpdateTimerRef.current = null
+      if (clampToLoop) {
+        await engine.setLoop(loopStart, loopEnd)
+        if (engineRef.current !== engine) return
       }
+    }
+    if (exitLoop) {
       setLoopEnabled(false)
       const settings = stateRef.current
       if (settings?.activeFragmentId === null) settings.update({ loop_start: null, loop_end: null })
     }
-    await engine.seek(nextPosition, { resumePlayback, exitLoop })
+    await engine.seek(nextPosition, { resumePlayback, exitLoop, clampToLoop })
     if (engineRef.current !== engine) return
     setPosition(engine.getPosition())
     setPlaying(engine.isPlaying)
@@ -350,6 +386,20 @@ export default function WorkspacePage() {
     stateRef.current?.update({ stem_volumes: next })
   }
 
+  const resetTrackControls = () => {
+    const engine = engineRef.current
+    if (!project || !engine || !duration || fragmentBusy) return
+
+    applyStemVolumes(engine, project.tracks, null)
+    engine.setSpeedRamp(null)
+    engine.setTempo(1)
+    tempoRef.current = 1
+    setStemVolumes({})
+    setSpeedRamp(null)
+    setTempo(100)
+    stateRef.current?.update({ stem_volumes: null, speed_ramp_config: null, tempo_ratio: 1 })
+  }
+
   const saveFragment = async () => {
     const engine = engineRef.current
     if (!project || !engine || !loopEnabled || fragmentBusy) return
@@ -413,11 +463,26 @@ export default function WorkspacePage() {
   const isNameTruncated = nameCharacters.length > 18
   const displayName = isNameTruncated ? nameCharacters.slice(0, 15).join('') + '...' : project.name
   const tempoPercent = Number(tempo.toFixed(2))
+  const tempoMaximum = loopEnabled && speedRamp ? speedRamp.max_percent : 200
   const disabled = fragmentBusy || duration === 0
   const hasSolo = project.tracks.some((track) => stemVolumes[track.stem_type]?.solo)
-  const loopClip = loopEnabled && duration > 0
-    ? `inset(0 ${100 - loopEnd / duration * 100}% 0 ${loopStart / duration * 100}%)`
+  const hasTrackChanges = tempoPercent !== 100 || speedRamp !== null
+    || project.tracks.some((track) => {
+      const mix = stemVolumes[track.stem_type] ?? defaultMix
+      return mix.volume !== defaultMix.volume || mix.muted || mix.solo
+    })
+  const viewStart = timelineView.start
+  const viewDuration = duration / timelineView.zoom
+  const viewEnd = Math.min(duration, viewStart + viewDuration)
+  const timelinePrecision = timelineView.zoom > 1 ? 2 : 0
+  const loopClip = loopEnabled && viewDuration > 0 && loopEnd > viewStart && loopStart < viewEnd
+    ? `inset(0 ${Math.max(0, (viewEnd - loopEnd) / viewDuration) * 100}% 0 ${Math.max(0, (loopStart - viewStart) / viewDuration) * 100}%)`
     : undefined
+
+  const zoomAroundPlayhead = (factor: number) => {
+    const playheadRatio = (position - viewStart) / viewDuration
+    changeTimelineZoom(factor, playheadRatio >= 0 && playheadRatio <= 1 ? playheadRatio : 0.5)
+  }
 
   return (
     <main className={loopEnabled ? 'workspace workspace--loop' : 'workspace'}>
@@ -431,6 +496,7 @@ export default function WorkspacePage() {
           <p className="workspace__meta">{project.tracks.length} {project.tracks.length === 4 ? 'стема' : 'стемов'} · {formatTime(duration)}</p>
         </div>
         <button
+          ref={fragmentsTriggerRef}
           type="button"
           className="workspace__jump"
           aria-expanded={fragmentsOpen}
@@ -480,7 +546,9 @@ export default function WorkspacePage() {
                   </button>
                 </div>
               </div>
-              <Waveform peaks={peaks[track.id]} loopClip={loopClip} />
+              {peaks[track.id] && (
+                <Waveform peaks={peaks[track.id]} viewStart={viewStart} viewDuration={viewDuration} loopClip={loopClip} />
+              )}
             </div>
           )
         })}
@@ -496,8 +564,8 @@ export default function WorkspacePage() {
               Скорость воспроизведения
               <Slider
                 label="Скорость воспроизведения"
-                min={Math.min(70, Math.floor(tempo))}
-                max={loopEnabled && speedRamp ? speedRamp.max_percent : Math.max(130, Math.ceil(tempo))}
+                min={Math.min(50, Math.floor(tempoPercent))}
+                max={Math.max(tempoMaximum, Math.ceil(tempoPercent))}
                 step={1}
                 value={tempo}
                 onChange={changeTempo}
@@ -511,10 +579,52 @@ export default function WorkspacePage() {
             onChange={changeSpeedRamp}
           />
         </div>
-        <span className="workspace__track-label" aria-hidden="true">Дорожки</span>
+        {duration > 0 && (
+          <div className="workspace__timeline-tools">
+            {timelineView.zoom > 1 && (
+              <input
+                className="workspace__timeline-pan"
+                type="range"
+                min={0}
+                max={duration - viewDuration}
+                step="any"
+                value={viewStart}
+                aria-label="Прокрутка дорожек"
+                aria-valuetext={`${formatTime(viewStart, timelinePrecision)} – ${formatTime(viewEnd, timelinePrecision)}`}
+                style={{ '--visible-share': `${100 / timelineView.zoom}%` } as CSSProperties}
+                onChange={(event) => {
+                  const start = event.currentTarget.valueAsNumber
+                  setTimelineView((current) => ({ ...current, start }))
+                }}
+              />
+            )}
+            <div className="workspace__timeline-zoom" role="group" aria-label="Масштаб дорожек">
+              <button type="button" aria-label="Уменьшить масштаб" title="Уменьшить масштаб (Ctrl или ⌘ + колесо)" disabled={timelineView.zoom === 1} onClick={() => zoomAroundPlayhead(0.5)}>−</button>
+              <button type="button" disabled={timelineView.zoom === 1} onClick={() => setTimelineView(fullTimeline)}>Весь трек</button>
+              <button type="button" aria-label="Увеличить масштаб" title="Увеличить масштаб (Ctrl или ⌘ + колесо)" disabled={timelineView.zoom >= maxZoom} onClick={() => zoomAroundPlayhead(2)}>+</button>
+            </div>
+          </div>
+        )}
+        <div className="workspace__track-label">
+          <span aria-hidden="true">Дорожки</span>
+          {hasTrackChanges && (
+            <button
+              className="workspace__track-reset"
+              type="button"
+              aria-label="Сбросить настройки дорожек"
+              title="Сбросить настройки дорожек"
+              disabled={disabled}
+              onClick={resetTrackControls}
+            >
+              <PlayerIcon name="reset" size={17} />
+            </button>
+          )}
+        </div>
         {duration > 0 && (
           <LoopTimeline
             duration={duration}
+            viewStart={viewStart}
+            viewDuration={viewDuration}
             position={position}
             dragPosition={dragPosition}
             onDragPositionChange={setDragPosition}
@@ -526,6 +636,9 @@ export default function WorkspacePage() {
             end={loopEnd}
             onChange={changeLoop}
             onSeek={seek}
+            onPointerSeek={(time, resumePlayback) => void seek(time, { resumePlayback, clampToLoop: true })}
+            onZoom={changeTimelineZoom}
+            onPan={panTimeline}
           />
         )}
       </section>
@@ -567,7 +680,7 @@ export default function WorkspacePage() {
             <PlayerIcon name="skip" size={36} />
           </button>
           <div className="workspace__playback-time">
-            <strong>{formatTime(dragPosition ?? position)}</strong> / {formatTime(duration)}
+            <strong>{formatTime(dragPosition ?? position, timelinePrecision)}</strong> / {formatTime(duration, timelinePrecision)}
           </div>
         </div>
 
@@ -602,7 +715,8 @@ export default function WorkspacePage() {
           refreshKey={fragmentRevision}
           busy={fragmentBusy}
           onOpen={(fragmentId) => void openFragment(fragmentId)}
-          onClose={() => setFragmentsOpen(false)}
+          onClose={closeFragments}
+          triggerRef={fragmentsTriggerRef}
           onDeleted={(fragmentId) => {
             if (stateRef.current?.activeFragmentId === fragmentId) void openFragment(null, true)
           }}

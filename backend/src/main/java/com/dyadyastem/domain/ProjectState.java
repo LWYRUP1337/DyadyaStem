@@ -38,7 +38,7 @@ public class ProjectState {
     private Fragment activeFragment;
 
     @Column(name = "master_volume", nullable = false)
-    private double masterVolume = 1.0;
+    private double masterVolume = 0.6;
 
     @Column(name = "tempo_ratio", nullable = false)
     private double tempoRatio = 1.0;
