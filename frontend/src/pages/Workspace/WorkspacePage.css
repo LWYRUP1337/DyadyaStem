@@ -524,15 +524,15 @@
   display: block;
   border-radius: 999px;
   background: #191b1a;
-  background-image: linear-gradient(105deg,
-    transparent 28%,
-    rgb(140 201 180 / 6%) 41%,
-    rgb(140 201 180 / 16%) 50%,
-    rgb(140 201 180 / 6%) 59%,
-    transparent 72%);
-  background-position: 100% 0;
-  background-size: 280% 100%;
-  animation: workspace-shimmer 3s ease-in-out infinite;
+  background-image: linear-gradient(102deg,
+    transparent 38%,
+    rgb(222 246 235 / 12%) 45%,
+    rgb(235 250 243 / 42%) 50%,
+    rgb(222 246 235 / 12%) 55%,
+    transparent 62%);
+  background-repeat: no-repeat;
+  background-size: 260% 100%;
+  animation: workspace-shimmer 1.45s linear infinite;
 }
 
 .workspace-skeleton__identity {
@@ -613,7 +613,6 @@
 
 .workspace__track:nth-child(even) .workspace-skeleton__wave {
   height: 43%;
-  animation-delay: -.35s;
 }
 
 .workspace-skeleton__pill {
@@ -664,6 +663,7 @@
 }
 
 @keyframes workspace-shimmer {
+  from { background-position: 100% 0; }
   to { background-position: 0 0; }
 }
 
