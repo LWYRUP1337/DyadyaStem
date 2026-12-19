@@ -67,6 +67,23 @@ for (const [model, stems] of [
     await expect(page.getByRole('heading', { name: projectName })).toBeVisible()
     // Count each decoded waveform once, excluding its decorative loop overlay.
     await expect(page.locator('.workspace__track .waveform canvas[aria-label]')).toHaveCount(stems.length)
+    await expect(page.getByRole('slider', { name: 'Общая громкость' })).toHaveValue('0.6')
+
+    const tracks = page.getByRole('region', { name: 'Дорожки' })
+    const reset = tracks.getByRole('button', { name: 'Сбросить настройки дорожек' })
+    await tracks.getByRole('button', { name: 'Увеличить масштаб' }).click()
+    const timelinePan = tracks.getByRole('slider', { name: 'Прокрутка дорожек' })
+    await expect(timelinePan).toBeVisible()
+    await expect(reset).toHaveCount(0)
+
+    const mute = tracks.getByRole('button', { name: 'Mute vocals' })
+    await mute.click()
+    await expect(mute).toHaveAttribute('aria-pressed', 'true')
+    await reset.click()
+    await expect(mute).toHaveAttribute('aria-pressed', 'false')
+    await expect(reset).toHaveCount(0)
+    await expect(timelinePan).toBeVisible()
+
     await page.getByRole('button', { name: 'Воспроизвести' }).click()
     await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible()
     await page.getByRole('button', { name: 'Пауза' }).click()

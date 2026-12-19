@@ -125,8 +125,17 @@
   position: absolute;
   top: calc(var(--track-top) + 6px);
   left: var(--track-inset);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--track-label-size);
   color: var(--track-label-color);
   font: 500 var(--track-label-size) / 1 var(--font-main);
+}
+
+.workspace__track-reset {
+  width: 24px;
+  height: 24px;
 }
 
 .workspace__track {

@@ -23,6 +23,15 @@ const stemNames = {
   vocals: 'Вокал', drums: 'Барабаны', bass: 'Бас', other: 'Другое', guitar: 'Гитара', piano: 'Пианино',
 }
 
+function applyStemVolumes(engine: AudioEngine, tracks: Track[], volumes: StemVolumes | null) {
+  for (const track of tracks) {
+    const mix = volumes?.[track.stem_type] ?? defaultMix
+    engine.setTrackVolume(track.id, mix.volume)
+    engine.setMuted(track.id, mix.muted)
+    engine.setSolo(track.id, mix.solo)
+  }
+}
+
 function WorkspaceSkeleton({ trackCount }: { trackCount: number }) {
   return (
     <main className="workspace workspace-skeleton">
@@ -151,12 +160,7 @@ export default function WorkspacePage() {
     engine.setTempo(ratio)
     engine.setSpeedRamp(state.speed_ramp_config)
     engine.setMasterVolume(state.master_volume)
-    for (const track of tracks) {
-      const mix = state.stem_volumes?.[track.stem_type] ?? defaultMix
-      engine.setTrackVolume(track.id, mix.volume)
-      engine.setMuted(track.id, mix.muted)
-      engine.setSolo(track.id, mix.solo)
-    }
+    applyStemVolumes(engine, tracks, state.stem_volumes)
 
     const start = state.loop_start
     const end = state.loop_end === null ? null : Math.min(state.loop_end, engine.duration)
@@ -382,6 +386,20 @@ export default function WorkspacePage() {
     stateRef.current?.update({ stem_volumes: next })
   }
 
+  const resetTrackControls = () => {
+    const engine = engineRef.current
+    if (!project || !engine || !duration || fragmentBusy) return
+
+    applyStemVolumes(engine, project.tracks, null)
+    engine.setSpeedRamp(null)
+    engine.setTempo(1)
+    tempoRef.current = 1
+    setStemVolumes({})
+    setSpeedRamp(null)
+    setTempo(100)
+    stateRef.current?.update({ stem_volumes: null, speed_ramp_config: null, tempo_ratio: 1 })
+  }
+
   const saveFragment = async () => {
     const engine = engineRef.current
     if (!project || !engine || !loopEnabled || fragmentBusy) return
@@ -445,8 +463,14 @@ export default function WorkspacePage() {
   const isNameTruncated = nameCharacters.length > 18
   const displayName = isNameTruncated ? nameCharacters.slice(0, 15).join('') + '...' : project.name
   const tempoPercent = Number(tempo.toFixed(2))
+  const tempoMaximum = loopEnabled && speedRamp ? speedRamp.max_percent : 200
   const disabled = fragmentBusy || duration === 0
   const hasSolo = project.tracks.some((track) => stemVolumes[track.stem_type]?.solo)
+  const hasTrackChanges = tempoPercent !== 100 || speedRamp !== null
+    || project.tracks.some((track) => {
+      const mix = stemVolumes[track.stem_type] ?? defaultMix
+      return mix.volume !== defaultMix.volume || mix.muted || mix.solo
+    })
   const viewStart = timelineView.start
   const viewDuration = duration / timelineView.zoom
   const viewEnd = Math.min(duration, viewStart + viewDuration)
@@ -540,8 +564,8 @@ export default function WorkspacePage() {
               Скорость воспроизведения
               <Slider
                 label="Скорость воспроизведения"
-                min={Math.min(70, Math.floor(tempo))}
-                max={loopEnabled && speedRamp ? speedRamp.max_percent : Math.max(130, Math.ceil(tempo))}
+                min={Math.min(50, Math.floor(tempoPercent))}
+                max={Math.max(tempoMaximum, Math.ceil(tempoPercent))}
                 step={1}
                 value={tempo}
                 onChange={changeTempo}
@@ -581,7 +605,21 @@ export default function WorkspacePage() {
             </div>
           </div>
         )}
-        <span className="workspace__track-label" aria-hidden="true">Дорожки</span>
+        <div className="workspace__track-label">
+          <span aria-hidden="true">Дорожки</span>
+          {hasTrackChanges && (
+            <button
+              className="workspace__track-reset"
+              type="button"
+              aria-label="Сбросить настройки дорожек"
+              title="Сбросить настройки дорожек"
+              disabled={disabled}
+              onClick={resetTrackControls}
+            >
+              <PlayerIcon name="reset" size={17} />
+            </button>
+          )}
+        </div>
         {duration > 0 && (
           <LoopTimeline
             duration={duration}
