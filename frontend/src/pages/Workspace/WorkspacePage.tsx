@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { createFragment, getFragments, nextFragmentName } from '../../api/fragments'
 import { getProject } from '../../api/projects'
@@ -87,6 +87,7 @@ export default function WorkspacePage() {
   const stateRef = useRef<ReturnType<typeof workspaceState> | null>(null)
   const loopUpdateTimerRef = useRef<number | null>(null)
   const tempoRef = useRef(1)
+  const fragmentsTriggerRef = useRef<HTMLButtonElement>(null)
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [loadingTrackCount, setLoadingTrackCount] = useState(4)
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({})
@@ -107,6 +108,8 @@ export default function WorkspacePage() {
   const [fragmentBusy, setFragmentBusy] = useState(false)
   const [fragmentError, setFragmentError] = useState('')
   const [error, setError] = useState('')
+
+  const closeFragments = useCallback(() => setFragmentsOpen(false), [])
 
   const syncTempo = (ratio: number) => {
     if (tempoRef.current === ratio) return
@@ -431,6 +434,7 @@ export default function WorkspacePage() {
           <p className="workspace__meta">{project.tracks.length} {project.tracks.length === 4 ? 'стема' : 'стемов'} · {formatTime(duration)}</p>
         </div>
         <button
+          ref={fragmentsTriggerRef}
           type="button"
           className="workspace__jump"
           aria-expanded={fragmentsOpen}
@@ -602,7 +606,8 @@ export default function WorkspacePage() {
           refreshKey={fragmentRevision}
           busy={fragmentBusy}
           onOpen={(fragmentId) => void openFragment(fragmentId)}
-          onClose={() => setFragmentsOpen(false)}
+          onClose={closeFragments}
+          triggerRef={fragmentsTriggerRef}
           onDeleted={(fragmentId) => {
             if (stateRef.current?.activeFragmentId === fragmentId) void openFragment(null, true)
           }}

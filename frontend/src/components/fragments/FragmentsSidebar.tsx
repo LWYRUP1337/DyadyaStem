@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { FragmentListItem } from '../../types'
 import { getFragments, renameFragment, deleteFragment } from '../../api/fragments'
 import './FragmentsSidebar.css'
@@ -15,6 +15,7 @@ interface Props {
   /** null = «Общий черновик», иначе id фрагмента */
   onOpen: (fragmentId: string | null) => void
   onClose?: () => void
+  triggerRef: RefObject<HTMLButtonElement>
   onDeleted?: (fragmentId: string) => void
   activeId?: string | null
   refreshKey?: number
@@ -22,8 +23,9 @@ interface Props {
 }
 
 export default function FragmentsSidebar({
-  projectId, onOpen, onClose, onDeleted, activeId = null, refreshKey = 0, busy = false,
+  projectId, onOpen, onClose, triggerRef, onDeleted, activeId = null, refreshKey = 0, busy = false,
 }: Props) {
+  const sidebarRef = useRef<HTMLElement>(null)
   const [items, setItems] = useState<FragmentListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -46,6 +48,20 @@ export default function FragmentsSidebar({
   useEffect(() => {
     load()
   }, [projectId, refreshKey])
+
+  useEffect(() => {
+    if (!onClose) return
+
+    const dismissOutside = (event: MouseEvent) => {
+      const { target } = event
+      if (!(target instanceof Node)) return
+      if (sidebarRef.current?.contains(target) || triggerRef.current?.contains(target)) return
+      onClose()
+    }
+
+    document.addEventListener('click', dismissOutside, true)
+    return () => document.removeEventListener('click', dismissOutside, true)
+  }, [onClose, triggerRef])
 
   function startEdit(f: FragmentListItem) {
     setEditingId(f.id)
@@ -84,7 +100,7 @@ export default function FragmentsSidebar({
   const locked = busy || deleting
 
   return (
-    <aside className="fragments">
+    <aside className="fragments" ref={sidebarRef}>
       <div className="fragments__head">
         <button className="fragments__close" type="button" onClick={onClose} aria-label="Закрыть" title="Закрыть">
           &lt;
