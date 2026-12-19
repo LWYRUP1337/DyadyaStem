@@ -106,6 +106,8 @@ class ProjectTest extends PostgresTest {
         // черновик workspace создаётся в той же транзакции со значениями по умолчанию
         assertThat(jdbc.queryForObject("select tempo_ratio from project_states where project_id = ?", Double.class, id))
                 .isEqualTo(1.0);
+        assertThat(jdbc.queryForObject("select master_volume from project_states where project_id = ?", Double.class, id))
+                .isEqualTo(0.6);
     }
 
     @Test

@@ -9,6 +9,11 @@ export interface AudioTrackSource {
 
 export const MIN_LOOP_DURATION = 1
 
+export interface WaveformPeaks {
+  values: Float32Array
+  secondsPerPeak: number
+}
+
 interface LoopRange {
   start: number
   end: number
@@ -25,7 +30,7 @@ interface LoopPass {
   full: boolean
 }
 
-const WAVEFORM_POINTS = 1000
+const SAMPLES_PER_PEAK = 64
 const LOOP_CROSSFADE = 0.01
 const LOOP_SCHEDULE_AHEAD = 1.5
 const LOOP_SCHEDULE_INTERVAL = 250
@@ -38,7 +43,7 @@ class AudioTrack {
   private readonly context: AudioContext
   private readonly gain: GainNode
   private buffer: AudioBuffer | null = null
-  private peaks: Float32Array = new Float32Array()
+  waveformPeaks: WaveformPeaks = { values: new Float32Array(), secondsPerPeak: 1 }
   private readonly sources = new Map<AudioBufferSourceNode, { when: number; gain?: GainNode }>()
 
   volume = 1
@@ -60,7 +65,7 @@ class AudioTrack {
 
     const encodedAudio = await response.arrayBuffer()
     this.buffer = await this.context.decodeAudioData(encodedAudio)
-    this.peaks = this.calculatePeaks(this.buffer)
+    this.waveformPeaks = this.calculatePeaks(this.buffer)
   }
 
   start(when: number, offset: number, rate: number): void {
@@ -121,27 +126,22 @@ class AudioTrack {
     return this.buffer?.duration ?? 0
   }
 
-  get waveformPeaks(): Float32Array {
-    return this.peaks
-  }
-
   destroy(): void {
     this.stop()
     this.gain.disconnect()
   }
 
-  private calculatePeaks(buffer: AudioBuffer): Float32Array {
-    const peakCount = Math.min(WAVEFORM_POINTS, buffer.length)
-    const peaks = new Float32Array(peakCount)
+  private calculatePeaks(buffer: AudioBuffer): WaveformPeaks {
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
+    const peaks = new Float32Array(Math.ceil(buffer.length / SAMPLES_PER_PEAK))
     let largestPeak = 0
 
-    for (let peakIndex = 0; peakIndex < peakCount; peakIndex += 1) {
-      const start = Math.floor((peakIndex * buffer.length) / peakCount)
-      const end = Math.floor(((peakIndex + 1) * buffer.length) / peakCount)
+    for (let peakIndex = 0; peakIndex < peaks.length; peakIndex += 1) {
+      const start = peakIndex * SAMPLES_PER_PEAK
+      const end = Math.min(start + SAMPLES_PER_PEAK, buffer.length)
       let peak = 0
 
-      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-        const samples = buffer.getChannelData(channel)
+      for (const samples of channels) {
         for (let sample = start; sample < end; sample += 1) {
           peak = Math.max(peak, Math.abs(samples[sample]))
         }
@@ -157,7 +157,7 @@ class AudioTrack {
       }
     }
 
-    return peaks
+    return { values: peaks, secondsPerPeak: SAMPLES_PER_PEAK / buffer.sampleRate }
   }
 
   private removeSource(source: AudioBufferSourceNode): void {
@@ -254,14 +254,15 @@ export class AudioEngine {
     this.playing = false
   }
 
-  async seek(position: number, { resumePlayback = false, exitLoop = false } = {}): Promise<void> {
+  async seek(position: number, { resumePlayback = false, exitLoop = false, clampToLoop = false } = {}): Promise<void> {
     if (!Number.isFinite(position)) return
     this.getPosition()
     if (exitLoop) this.loop = null
-    const nextPosition = this.loop
+    const loop = this.loop
+    const nextPosition = loop && !clampToLoop
       ? this.normalizeLoopPosition(position)
-      : Math.min(Math.max(position, 0), this.duration)
-    const keepPlaying = (this.playing || resumePlayback) && nextPosition < this.duration
+      : Math.min(Math.max(position, loop?.start ?? 0), loop?.end ?? this.duration)
+    const keepPlaying = (this.playing || resumePlayback) && (loop !== null || nextPosition < this.duration)
 
     await this.restartFrom(nextPosition, keepPlaying)
   }
@@ -379,12 +380,8 @@ export class AudioEngine {
     if (keepPlaying) await this.play()
   }
 
-  getPeaks(id: string): Float32Array {
-    const track = this.getTrack(id)
-    const visiblePeaks = Math.ceil(
-      (this.duration / track.duration) * track.waveformPeaks.length,
-    )
-    return track.waveformPeaks.subarray(0, visiblePeaks)
+  getPeaks(id: string): WaveformPeaks {
+    return this.getTrack(id).waveformPeaks
   }
 
   setMasterVolume(volume: number): void {

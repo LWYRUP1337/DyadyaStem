@@ -55,7 +55,7 @@ class StateTest extends PostgresTest {
         perform(get("/projects/{id}/state", projectId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active_fragment_id").isEmpty())
-                .andExpect(jsonPath("$.master_volume").value(1.0))
+                .andExpect(jsonPath("$.master_volume").value(0.6))
                 .andExpect(jsonPath("$.tempo_ratio").value(1.0))
                 .andExpect(jsonPath("$.stem_volumes").isEmpty())
                 .andExpect(jsonPath("$.loop_start").isEmpty())
@@ -296,7 +296,7 @@ class StateTest extends PostgresTest {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("speed_ramp_config.step_percent: out_of_range"));
         assertThat(draft("loop_start")).isNull();
-        assertThat(draft("master_volume")).isEqualTo(1.0);
+        assertThat(draft("master_volume")).isEqualTo(0.6);
     }
 
     @Test

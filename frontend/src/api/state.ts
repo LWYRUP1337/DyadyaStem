@@ -10,9 +10,11 @@ interface Backup {
   pending: Patch | null
 }
 
+export const DEFAULT_MASTER_VOLUME = 0.6
+
 const initialState: WorkspaceState = {
   active_fragment_id: null,
-  master_volume: 1,
+  master_volume: DEFAULT_MASTER_VOLUME,
   tempo_ratio: 1,
   stem_volumes: null,
   loop_start: null,
