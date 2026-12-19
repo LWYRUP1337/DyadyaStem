@@ -1,7 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
+import type { WaveformPeaks } from '../../audio/AudioEngine'
 import './Waveform.css'
 
-export default function Waveform({ peaks, loopClip }: { peaks: Float32Array; loopClip?: string }) {
+interface Props {
+  peaks: WaveformPeaks
+  viewStart: number
+  viewDuration: number
+  loopClip?: string
+}
+
+export default memo(function Waveform({ peaks, viewStart, viewDuration, loopClip }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const selectionRef = useRef<HTMLCanvasElement>(null)
@@ -21,20 +29,20 @@ export default function Waveform({ peaks, loopClip }: { peaks: Float32Array; loo
       canvas.height = Math.round(height * ratio)
       selection.width = canvas.width
       selection.height = canvas.height
-      if (!canvas.width || !canvas.height) return
+      if (!canvas.width || !canvas.height || !peaks.values.length || viewDuration <= 0) return
       context.scale(canvas.width / width, canvas.height / height)
 
-      if (!peaks.length) return
-
-      const count = Math.min(peaks.length, Math.max(1, Math.round(width / 3)))
+      const count = Math.max(1, Math.round(width / 3))
       const step = width / count
       const barWidth = step * 0.65
+      const peaksPerBar = viewDuration / count / peaks.secondsPerPeak
+      const firstPeak = viewStart / peaks.secondsPerPeak
       context.fillStyle = '#929292'
       for (let column = 0; column < count; column++) {
-        const start = Math.floor(column * peaks.length / count)
-        const end = Math.floor((column + 1) * peaks.length / count)
+        const start = Math.floor(firstPeak + column * peaksPerBar)
+        const end = Math.min(peaks.values.length, Math.ceil(firstPeak + (column + 1) * peaksPerBar))
         let peak = 0
-        for (let index = start; index < end; index++) peak = Math.max(peak, peaks[index])
+        for (let index = start; index < end; index++) peak = Math.max(peak, peaks.values[index])
 
         const barHeight = peak * height * 0.72
         if (barHeight < 1) continue
@@ -50,7 +58,7 @@ export default function Waveform({ peaks, loopClip }: { peaks: Float32Array; loo
     })
     observer.observe(root)
     return () => observer.disconnect()
-  }, [peaks])
+  }, [peaks, viewStart, viewDuration])
 
   return (
     <div className="waveform" ref={rootRef}>
@@ -58,4 +66,4 @@ export default function Waveform({ peaks, loopClip }: { peaks: Float32Array; loo
       <canvas ref={selectionRef} aria-hidden="true" hidden={!loopClip} style={{ clipPath: loopClip }} />
     </div>
   )
-}
+})

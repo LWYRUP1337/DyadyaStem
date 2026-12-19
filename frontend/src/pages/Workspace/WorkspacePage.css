@@ -110,6 +110,7 @@
   --track-label-color: #a5a5a5;
   position: relative;
   display: grid;
+  grid-template-columns: var(--mix) minmax(0, 1fr);
   margin: 33px var(--tracks-end) 0 var(--tracks-start);
   padding: calc(var(--track-top) + var(--track-ruler)) var(--track-inset) var(--track-bottom);
   border: 3px solid transparent;
@@ -130,6 +131,7 @@
 
 .workspace__track {
   display: grid;
+  grid-column: 1 / -1;
   grid-template: minmax(0, 1fr) / var(--mix) minmax(0, 1fr);
   height: calc(var(--track-row) - var(--track-ruler) / var(--track-count));
   border-bottom: 1px solid var(--track-divider);
@@ -227,6 +229,63 @@
   color: #a5a5a5;
   font-size: 12px;
   font-weight: 500;
+}
+
+.workspace__timeline-tools,
+.workspace__timeline-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace__timeline-tools {
+  align-self: center;
+  min-width: 0;
+  padding-inline-start: 8px;
+}
+
+.workspace__timeline-zoom {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.workspace .workspace__timeline-zoom button {
+  min-width: 30px;
+  min-height: 31px;
+  padding-inline: 6px;
+  border: 1px solid var(--track-divider);
+  border-radius: 6px;
+  background: #141414;
+  color: var(--track-label-color);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.workspace__timeline-pan {
+  flex: 1;
+  appearance: none;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  border-radius: 4px;
+  background: linear-gradient(#222, #222) center / 100% 8px no-repeat;
+  cursor: ew-resize;
+}
+
+.workspace__timeline-pan::-webkit-slider-thumb {
+  appearance: none;
+  width: max(14px, var(--visible-share));
+  height: 8px;
+  border-radius: 4px;
+  background: #737373;
+}
+
+.workspace__timeline-pan::-moz-range-thumb {
+  width: max(14px, var(--visible-share));
+  height: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #737373;
 }
 
 .workspace__popover {
@@ -693,6 +752,15 @@
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
+  }
+
+  .workspace__timeline-tools {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .workspace__timeline-pan {
+    flex-basis: 100%;
   }
 
   .workspace__tempo > .workspace__popover,

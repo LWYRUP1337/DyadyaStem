@@ -4,6 +4,7 @@
 }
 
 .loop-timeline__ruler {
+  --ruler-label-top: 6px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -14,7 +15,7 @@
 
 .loop-timeline__ruler span {
   position: absolute;
-  top: 6px;
+  top: var(--ruler-label-top);
   white-space: nowrap;
 }
 
@@ -23,12 +24,12 @@
   transform: translateX(-50%);
 }
 
-.loop-timeline__start-label {
-  left: 0;
+.loop-timeline__tick[data-edge='start'] span {
+  transform: none;
 }
 
-.loop-timeline__end-label {
-  right: 0;
+.loop-timeline__tick[data-edge='end'] span {
+  transform: translateX(-100%);
 }
 
 .loop-timeline__tick {
@@ -36,15 +37,35 @@
   inset-block: 0;
 }
 
+.loop-timeline__tick::before,
 .loop-timeline__tick::after {
   position: absolute;
-  inset-block: var(--track-ruler) 0;
-  border-left: 1px solid rgb(255 255 255 / 3%);
   content: '';
 }
 
-.loop-timeline__tick--major::after {
-  border-left-color: rgb(255 255 255 / 6%);
+.loop-timeline__tick::before {
+  top: calc(var(--track-ruler) - 5px);
+  height: 5px;
+  border-left: 1px solid rgb(255 255 255 / 24%);
+}
+
+.loop-timeline__tick::after {
+  inset-block: var(--track-ruler) 0;
+  border-left: 1px solid rgb(255 255 255 / 9%);
+}
+
+.loop-timeline__tick--midpoint::before {
+  top: calc(var(--ruler-label-top) + var(--track-label-size) / 2);
+  width: 3px;
+  height: 3px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 22%);
+  transform: translate(-50%, -50%);
+}
+
+.loop-timeline__tick--midpoint::after {
+  border-left-color: rgb(255 255 255 / 4%);
 }
 
 .loop-timeline input {
@@ -83,6 +104,13 @@
 .loop-timeline__playhead {
   width: 1px;
   background: var(--color-accent);
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.loop-timeline:has(.loop-timeline__seek:disabled) .loop-timeline__playhead {
+  pointer-events: none;
 }
 
 .loop-timeline__playhead::before {
@@ -96,8 +124,20 @@
   content: '';
 }
 
-.loop-timeline__selection {
-  box-shadow: 1px 0 rgb(140 201 180 / 45%), -1px 0 rgb(140 201 180 / 45%);
+.loop-timeline__playhead::after {
+  position: absolute;
+  inset: -12px auto auto -11.5px;
+  width: 24px;
+  height: 24px;
+  content: '';
+}
+
+.loop-timeline__selection[data-start-visible='true'] {
+  border-left: 1px solid rgb(140 201 180 / 45%);
+}
+
+.loop-timeline__selection[data-end-visible='true'] {
+  border-right: 1px solid rgb(140 201 180 / 45%);
 }
 
 .loop-timeline .loop-timeline__range {
